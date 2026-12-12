@@ -1,0 +1,63 @@
+export type Platform = "tiktok" | "youtube" | "instagram" | "facebook";
+
+export const PLATFORMS: { key: Platform; label: string; short: string }[] = [
+  { key: "tiktok", label: "TikTok", short: "TikTok" },
+  { key: "youtube", label: "YouTube Shorts", short: "YouTube" },
+  { key: "instagram", label: "Instagram Reels", short: "Reels" },
+  { key: "facebook", label: "Facebook Reels", short: "Facebook" },
+];
+
+/** How far each account can post today. "drafts" and "private" are the platforms' own limits until their app audits pass. */
+export type AccountState = "connected" | "drafts" | "private" | "off";
+
+export type Channel = {
+  id: string;
+  name: string;
+  sub: string;
+  /** CSS colour for the channel's mark and its row in the schedule. */
+  color: string;
+  /** Daily posting time, Eastern. */
+  time: string;
+  accounts: Record<Platform, AccountState>;
+};
+
+export type VideoStatus = "review" | "approved" | "redo" | "posted";
+
+export type Video = {
+  id: string;
+  channelId: string;
+  title: string;
+  episode: string;
+  /** m:ss */
+  length: string;
+  caption: string;
+  /** Exactly five, always including #fyp. */
+  hashtags: string[];
+  platforms: Platform[];
+  status: VideoStatus;
+  /** ISO date (yyyy-mm-dd) of its posting day, or null while it sits in the tray. */
+  slot: string | null;
+  /** Two colours for the placeholder thumbnail until real frames exist. */
+  tint: [string, string];
+  readyAt: string;
+};
+
+export type StageState = "done" | "running" | "waiting" | "flag";
+export const STAGES = ["Script", "Fact check", "Art", "Animate", "Voice + music", "Render"] as const;
+
+export type Job = {
+  id: string;
+  channelId: string;
+  title: string;
+  stages: StageState[];
+  note?: string;
+};
+
+export type WidgetKey = "waiting" | "kpis" | "momentum" | "sources" | "tonight" | "upnext";
+
+export type StudioState = {
+  channels: Channel[];
+  videos: Video[];
+  jobs: Job[];
+  widgets: WidgetKey[];
+};

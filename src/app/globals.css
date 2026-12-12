@@ -1,0 +1,577 @@
+@import "tailwindcss";
+
+/*
+  Design tokens.
+
+  Neutrals are ours: a warm paper-and-ink grey that stays the same for every
+  client, so a loud brand colour still gets a calm portal. The accent ladder
+  (--accent-1..12, --on-accent) is generated per workspace from one brand hex
+  and written into a <style> tag by the server layout, so there is no flash.
+  The defaults below are ArkiTech's own: lamp amber on paper.
+
+  Components use the semantic names only (--bg, --text, --accent ...), never
+  the raw ladders.
+*/
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+:root {
+  --neutral-1: oklch(0.975 0.012 275);
+  --neutral-2: oklch(0.96 0.016 275);
+  --neutral-3: oklch(0.94 0.02 275);
+  --neutral-4: oklch(0.92 0.024 275);
+  --neutral-5: oklch(0.895 0.03 275);
+  --neutral-6: oklch(0.86 0.034 275);
+  --neutral-7: oklch(0.8 0.04 275);
+  --neutral-8: oklch(0.7 0.045 275);
+  --neutral-9: oklch(0.46 0.06 275);
+  --neutral-10: oklch(0.4 0.065 275);
+  --neutral-11: oklch(0.3 0.07 275);
+  --neutral-12: oklch(0.16 0.06 275);
+
+  /* Platform default theme (Arkitech). A workspace overrides this ladder from its own brand colour. */
+  --accent-1: oklch(0.992 0.003 275.330);
+  --accent-2: oklch(0.978 0.010 275.330);
+  --accent-3: oklch(0.958 0.019 275.330);
+  --accent-4: oklch(0.938 0.029 275.330);
+  --accent-5: oklch(0.915 0.040 275.330);
+  --accent-6: oklch(0.89 0.053 275.330);
+  --accent-7: oklch(0.845 0.076 275.330);
+  --accent-8: oklch(0.765 0.120 275.330);
+  --accent-9: oklch(0.642 0.192 275.330);
+  --accent-10: oklch(0.592 0.192 275.330);
+  --accent-11: oklch(0.47 0.173 275.330);
+  --accent-12: oklch(0.3 0.105 275.330);
+  --on-accent: oklch(0.22 0.006 85);
+
+  --success: oklch(0.55 0.12 155);
+  --success-subtle: oklch(0.96 0.03 155);
+  --warning: oklch(0.65 0.13 75);
+  --warning-subtle: oklch(0.96 0.04 75);
+  --danger: oklch(0.55 0.17 25);
+  --danger-subtle: oklch(0.96 0.03 25);
+
+  /* Pipeline stages: one hue each so a map or board reads at a glance (light). */
+  --stage-new: oklch(0.6 0.16 250);
+  --stage-contacted: oklch(0.72 0.15 80);
+  --stage-qualified: oklch(0.6 0.12 190);
+  --stage-proposal: oklch(0.66 0.19 45);
+  --stage-won: oklch(0.58 0.15 150);
+  --stage-lost: oklch(0.65 0.01 275);
+  /* Heat ramp: amber to ember to magenta. */
+  --heat-1: oklch(0.93 0.12 90);
+  --heat-2: oklch(0.82 0.16 65);
+  --heat-3: oklch(0.7 0.2 40);
+  --heat-4: oklch(0.62 0.22 10);
+  --heat-5: oklch(0.55 0.25 320);
+
+  --radius-sm: 4px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+
+  --shadow-sm: 0 1px 2px oklch(0 0 0 / 0.04);
+  --shadow-md: 0 8px 32px oklch(0.3 0.15 275 / 0.16);
+  --shadow-lg: 0 24px 60px oklch(0 0 0 / 0.16), 0 2px 6px oklch(0 0 0 / 0.06);
+
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+  --sidebar-w: 240px;
+  --topbar-h: 56px;
+  --tabbar-h: 60px;
+
+  /* Glass: translucent panels over the backdrop (see components/ui/backdrop.tsx). */
+  --glass: oklch(1 0 0 / 0.58);
+  --glass-hover: oklch(1 0 0 / 0.78);
+  --glass-control: oklch(0.3 0.1 275 / 0.07);
+  --glass-control-active: oklch(0.3 0.1 275 / 0.14);
+  --glass-border: oklch(0.3 0.1 275 / 0.13);
+  --glass-border-strong: oklch(0.3 0.1 275 / 0.28);
+  --glass-input: oklch(0.3 0.1 275 / 0.22);
+  --glass-edge: oklch(1 0 0 / 0.9);
+  --glass-shadow: 0 8px 32px oklch(0.35 0.15 275 / 0.14), 0 1px 0 var(--glass-edge) inset;
+  --spot: oklch(0.6 0.2 275 / 0.16);
+  --wave-a: 120 90 255;
+  --wave-b: 210 90 255;
+  --page-bg: linear-gradient(180deg, oklch(0.88 0.06 268) 0%, oklch(0.94 0.03 272) 40%, oklch(0.975 0.012 275) 75%);
+  --blob-1: oklch(0.78 0.12 255 / 0.4);
+  --blob-2: oklch(0.8 0.12 305 / 0.3);
+  --dots: oklch(1 0 0 / 0.55);
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --neutral-1: oklch(0.2 0.07 275);
+  --neutral-2: oklch(0.23 0.075 275);
+  --neutral-3: oklch(0.27 0.08 275);
+  --neutral-4: oklch(0.31 0.08 275);
+  --neutral-5: oklch(0.35 0.08 275);
+  --neutral-6: oklch(0.4 0.08 275);
+  --neutral-7: oklch(0.47 0.075 275);
+  --neutral-8: oklch(0.57 0.07 275);
+  --neutral-9: oklch(0.74 0.06 275);
+  --neutral-10: oklch(0.8 0.05 275);
+  --neutral-11: oklch(0.88 0.035 275);
+  --neutral-12: oklch(0.985 0.01 275);
+
+  --accent-1: oklch(0.16 0.007 275.330);
+  --accent-2: oklch(0.185 0.015 275.330);
+  --accent-3: oklch(0.215 0.030 275.330);
+  --accent-4: oklch(0.24 0.046 275.330);
+  --accent-5: oklch(0.265 0.065 275.330);
+  --accent-6: oklch(0.29 0.088 275.330);
+  --accent-7: oklch(0.335 0.115 275.330);
+  --accent-8: oklch(0.405 0.150 275.330);
+  --accent-9: oklch(0.642 0.192 275.330);
+  --accent-10: oklch(0.702 0.156 275.330);
+  --accent-11: oklch(0.8 0.101 275.330);
+  --accent-12: oklch(0.93 0.033 275.330);
+  --on-accent: oklch(0.16 0.004 85);
+
+  --success: oklch(0.72 0.12 155);
+  --success-subtle: oklch(0.24 0.03 155);
+  --warning: oklch(0.78 0.13 75);
+  --warning-subtle: oklch(0.25 0.04 75);
+  --danger: oklch(0.7 0.15 25);
+  --danger-subtle: oklch(0.25 0.04 25);
+
+  --stage-new: oklch(0.72 0.14 250);
+  --stage-contacted: oklch(0.8 0.14 80);
+  --stage-qualified: oklch(0.74 0.11 190);
+  --stage-proposal: oklch(0.74 0.17 45);
+  --stage-won: oklch(0.72 0.14 150);
+  --stage-lost: oklch(0.6 0.01 275);
+
+  --shadow-sm: 0 1px 2px oklch(0 0 0 / 0.3);
+  --shadow-md: 0 4px 16px oklch(0 0 0 / 0.4), 0 1px 2px oklch(0 0 0 / 0.3);
+  --shadow-lg: 0 24px 60px oklch(0 0 0 / 0.6), 0 2px 6px oklch(0 0 0 / 0.4);
+
+  --glass: oklch(0.42 0.09 275 / 0.34);
+  --glass-hover: oklch(0.5 0.1 275 / 0.4);
+  --glass-control: oklch(1 0 0 / 0.1);
+  --glass-control-active: oklch(1 0 0 / 0.15);
+  --glass-border: oklch(1 0 0 / 0.16);
+  --glass-border-strong: oklch(1 0 0 / 0.24);
+  --glass-input: oklch(1 0 0 / 0.18);
+  --glass-edge: oklch(1 0 0 / 0.26);
+  --glass-shadow: 0 10px 40px oklch(0.1 0.06 275 / 0.35), 0 1px 0 var(--glass-edge) inset;
+  --spot: oklch(0.75 0.17 290 / 0.2);
+  --wave-a: 130 70 255;
+  --wave-b: 225 80 255;
+  --page-bg: radial-gradient(120% 80% at 50% 0%, oklch(0.36 0.13 275), oklch(0.22 0.08 275) 75%);
+  --blob-1: oklch(0.5 0.22 265 / 0.55);
+  --blob-2: oklch(0.52 0.25 310 / 0.42);
+  --dots: oklch(1 0 0 / 0.5);
+  color-scheme: dark;
+}
+
+@theme inline {
+  --default-transition-duration: 200ms;
+  --default-transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  --color-bg: var(--neutral-1);
+  --color-bg-subtle: var(--neutral-2);
+  --color-surface: var(--glass);
+  --color-surface-hover: var(--glass-hover);
+  --color-control: var(--glass-control);
+  --color-control-active: var(--glass-control-active);
+  --color-border: var(--glass-border);
+  --color-border-strong: var(--glass-border-strong);
+  --color-input: var(--glass-input);
+  --color-text: var(--neutral-12);
+  --color-text-muted: var(--neutral-11);
+  --color-text-faint: var(--neutral-9);
+
+  --color-accent: var(--accent-9);
+  --color-accent-hover: var(--accent-10);
+  --color-accent-subtle: var(--accent-3);
+  --color-accent-muted: var(--accent-5);
+  --color-accent-border: var(--accent-7);
+  --color-accent-text: var(--accent-11);
+  --color-on-accent: var(--on-accent);
+  --color-focus: var(--accent-8);
+
+  --color-success: var(--success);
+  --color-success-subtle: var(--success-subtle);
+  --color-warning: var(--warning);
+  --color-warning-subtle: var(--warning-subtle);
+  --color-danger: var(--danger);
+  --color-danger-subtle: var(--danger-subtle);
+
+  --color-neutral-1: var(--neutral-1);
+  --color-neutral-2: var(--neutral-2);
+  --color-neutral-3: var(--neutral-3);
+  --color-neutral-4: var(--neutral-4);
+  --color-neutral-5: var(--neutral-5);
+  --color-neutral-6: var(--neutral-6);
+  --color-neutral-7: var(--neutral-7);
+  --color-neutral-8: var(--neutral-8);
+  --color-neutral-9: var(--neutral-9);
+  --color-neutral-10: var(--neutral-10);
+  --color-neutral-11: var(--neutral-11);
+  --color-neutral-12: var(--neutral-12);
+
+  --font-sans: var(--font-ui), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-display), ui-serif, Georgia, serif;
+  --font-mono: var(--font-mono-face), ui-monospace, "SF Mono", Menlo, monospace;
+
+  --radius-sm: var(--radius-sm);
+  --radius-md: var(--radius-md);
+  --radius-lg: var(--radius-lg);
+
+  --shadow-sm: var(--shadow-sm);
+  --shadow-md: var(--shadow-md);
+  --shadow-lg: var(--shadow-lg);
+
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 13px;
+  --text-sm--line-height: 20px;
+  --text-base: 14px;
+  --text-base--line-height: 22px;
+  --text-base--letter-spacing: -0.005em;
+  --text-md: 16px;
+  --text-md--line-height: 24px;
+  --text-md--letter-spacing: -0.01em;
+  --text-lg: 20px;
+  --text-lg--line-height: 28px;
+  --text-lg--letter-spacing: -0.015em;
+  --text-xl: 24px;
+  --text-xl--line-height: 32px;
+  --text-xl--letter-spacing: -0.02em;
+  --text-2xl: 32px;
+  --text-2xl--line-height: 38px;
+  --text-2xl--letter-spacing: -0.025em;
+  --text-display: 44px;
+  --text-display--line-height: 48px;
+  --text-display--letter-spacing: -0.02em;
+
+  --ease-std: var(--ease);
+  --ease-out-expo: var(--ease-out);
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  background-color: var(--neutral-1);
+  color: var(--neutral-12);
+  font-family: var(--font-ui), ui-sans-serif, system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 22px;
+  letter-spacing: -0.005em;
+  font-feature-settings: "cv11", "ss01";
+  -webkit-font-smoothing: antialiased;
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+:where(button, [role="button"], a, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--accent-8);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+::selection {
+  background: var(--accent-5);
+}
+
+/* Scrollbars that don't shout. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--neutral-7) transparent;
+}
+
+/* Motion: one easing, short, and off when asked. */
+.fade-in {
+  animation: fade-in 450ms var(--ease) both;
+}
+.rise-in {
+  animation: rise-in 600ms var(--ease-out) both;
+}
+@keyframes fade-in {
+  from { opacity: 0.6; }
+  to { opacity: 1; }
+}
+@keyframes rise-in {
+  from { opacity: 0.5; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Leaflet needs its own CSS; we ship it from node_modules via import in the map. */
+.leaflet-container {
+  font: inherit;
+  background: var(--neutral-3);
+}
+/* Stock OSM tiles are light-only; invert them in dark mode. Keyed providers with a dark style skip this. */
+.map-dark .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.9) saturate(0.7);
+}
+.leaflet-control-zoom a {
+  background: var(--neutral-1) !important;
+  color: var(--neutral-12) !important;
+  border-color: var(--neutral-6) !important;
+}
+.leaflet-control-attribution {
+  background: color-mix(in oklab, var(--neutral-1) 80%, transparent) !important;
+  color: var(--neutral-11) !important;
+  font-size: 10px;
+}
+.leaflet-popup-content-wrapper,
+.leaflet-popup-tip {
+  background: var(--neutral-1);
+  color: var(--neutral-12);
+  box-shadow: var(--shadow-md);
+  border-radius: var(--radius-md);
+}
+
+/* Shown behind artwork while it loads, or if it can't: ruled paper with a lamp glow. */
+.art-fallback {
+  background:
+    radial-gradient(120% 80% at 80% 100%, color-mix(in oklab, var(--accent-9) 22%, transparent), transparent 60%),
+    linear-gradient(var(--neutral-6) 1px, transparent 1px) 0 0 / 100% 48px,
+    linear-gradient(90deg, var(--neutral-6) 1px, transparent 1px) 0 0 / 48px 100%,
+    var(--neutral-3);
+}
+
+/* Bridge: modules built against plain token names read the portal's semantic tokens. */
+.sch {
+  --bg: var(--color-bg);
+  --text: var(--color-text);
+  --text-muted: var(--color-text-muted);
+  --border: var(--color-border);
+  --border-strong: var(--color-border-strong, var(--color-border));
+  --surface-hover: var(--color-surface-hover);
+  --accent: var(--color-accent);
+  --accent-text: var(--color-accent-text);
+  --accent-subtle: var(--color-accent-subtle);
+  --ok: var(--success);
+  --info: var(--color-accent-text);
+}
+.sch .sch-btn-primary { background: var(--color-accent); color: var(--color-on-accent); border-color: var(--color-accent); }
+.sch .sch-btn-primary:hover { background: var(--color-accent-hover); opacity: 1; }
+/* CRM lead map: cluster count, centered on the circle. */
+.crm-cluster {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  color: var(--neutral-1) !important;
+  font: 500 12px var(--font-mono) !important;
+  padding: 0 !important;
+}
+.crm-cluster::before { display: none !important; }
+
+/* ───────── Lead map: full-page stage ───────── */
+/* The map is portalled to <body> and sits under the glass top bar and the phone dock. */
+.lead-map-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  isolation: isolate;
+  background: var(--neutral-3);
+}
+@media (min-width: 768px) {
+  .lead-map-stage { left: calc(var(--sb-cur, var(--sidebar-w)) + 24px); transition: left 500ms var(--ease-out); }
+}
+.lead-map-stage .leaflet-container { background: var(--neutral-3); }
+.lead-map-stage .leaflet-control-zoom { margin-bottom: 20px; margin-right: 16px; border: 0; box-shadow: none; }
+.lead-map-stage .leaflet-control-zoom a { border-radius: 8px !important; margin-top: 4px; }
+.lead-map-stage .leaflet-bar { border: 0; }
+@media (min-width: 1024px) { .lead-map-stage .leaflet-bottom.leaflet-right { right: 336px; } }
+/* Floating columns scroll on their own and never block map drags between panels. */
+.map-float { pointer-events: none; scrollbar-width: none; }
+.map-float::-webkit-scrollbar { display: none; }
+.map-float > * { pointer-events: auto; }
+/* Phone: the map stays put in the top half and the panels scroll over it. */
+@media (max-width: 767px) {
+  .lead-map-stage { overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .lead-map-stage .map-canvas { position: sticky; top: 0; height: 56dvh; z-index: 0; }
+  .lead-map-stage .map-sheet { position: relative; z-index: 1; margin-top: -24px; padding: 0 12px calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 24px); display: flex; flex-direction: column; gap: 12px; }
+}
+/* Lead pin: a stage-coloured disc with the industry glyph, paper ring, soft stage-coloured shadow. */
+.lead-pin {
+  display: grid; place-items: center; width: 14px; height: 14px; border-radius: 50%;
+  background: var(--c); color: #fff; border: 2.5px solid var(--neutral-1);
+  box-shadow: 0 0 0 1px oklch(0 0 0 / 0.08), 0 2px 8px -1px var(--c);
+  transition: transform 240ms var(--ease-out), box-shadow 240ms var(--ease-out);
+}
+.lead-pin.icon { width: 28px; height: 28px; border-width: 2px; }
+.lead-pin.icon:hover { transform: scale(1.15); }
+.lead-pin.sel { transform: scale(1.3); box-shadow: 0 0 0 2px var(--neutral-12), 0 4px 14px -2px var(--c); }
+.lead-pin.icon.sel { transform: scale(1.3); }
+/* Tight cluster: small, quiet, split early. */
+.lead-cluster {
+  display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%;
+  background: var(--neutral-12); color: var(--neutral-1); border: 2px solid var(--neutral-1);
+  font: 600 11px var(--font-mono); box-shadow: 0 2px 8px -2px oklch(0 0 0 / 0.45);
+  transition: transform 240ms var(--ease-out);
+}
+.lead-cluster:hover { transform: scale(1.12); }
+/* Hover card on a pin. */
+.lead-map-stage .leaflet-tooltip.lead-tip { padding: 8px 10px; }
+.lead-tip .tip-name { font: 600 13px var(--font-sans); line-height: 1.2; }
+.lead-tip .tip-sub { margin-top: 2px; font: 400 11.5px var(--font-sans); color: var(--neutral-11); }
+.lead-tip .tip-stage { margin-top: 5px; display: flex; align-items: center; gap: 6px; font: 500 11px var(--font-mono); }
+.lead-tip .tip-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+/* Legend rows. */
+.legend-glyph { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--neutral-12); color: var(--neutral-1); flex: none; }
+/* Scout queue pin: numbered until worked, then a check or a cross. */
+.qpin {
+  display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%;
+  background: var(--neutral-12); color: var(--neutral-1); border: 2px solid var(--neutral-1);
+  font: 600 11px var(--font-mono); box-shadow: 0 2px 10px -2px oklch(0 0 0 / 0.5);
+  transition: transform 240ms var(--ease-out), background-color 240ms;
+}
+.qpin.saved { background: var(--success); }
+.qpin.declined { background: var(--neutral-8); opacity: 0.8; }
+.qpin.texted { background: var(--stage-new); }
+.qpin.cur { width: 34px; height: 34px; font-size: 14px; background: var(--accent-9); color: var(--on-accent); box-shadow: 0 0 0 4px color-mix(in oklab, var(--accent-9) 30%, transparent), 0 6px 18px -4px oklch(0 0 0 / 0.5); }
+.heat-scale { height: 8px; border-radius: 999px; background: linear-gradient(90deg, var(--heat-1), var(--heat-2), var(--heat-3), var(--heat-4), var(--heat-5)); }
+.lead-map-stage .leaflet-tooltip.lead-tip {
+  background: var(--neutral-1); color: var(--neutral-12); border: 1px solid var(--glass-border); border-radius: 8px;
+  box-shadow: var(--shadow-md); font: 500 12px var(--font-sans);
+}
+.lead-map-stage .leaflet-tooltip.lead-tip::before { display: none; }
+
+/* ───────── Immersive layer ───────── */
+@layer components {
+.glass {
+  position: relative;
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  -webkit-backdrop-filter: blur(22px) saturate(1.5);
+  backdrop-filter: blur(22px) saturate(1.5);
+  isolation: isolate;
+  transition: border-color 400ms var(--ease), transform 700ms var(--ease-out), background-color 400ms var(--ease);
+}
+/* Cursor-follow spotlight: ui/backdrop.tsx writes --px/--py on the hovered panel. */
+.glass::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(360px circle at var(--px, 50%) var(--py, 0%), var(--spot), transparent 65%);
+  transition: opacity 600ms var(--ease);
+}
+.glass:hover::before { opacity: 1; }
+.glass:hover { border-color: var(--glass-border-strong); }
+/* A bright rim that follows the pointer. */
+.glass::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  padding: 1px;
+  background: radial-gradient(220px circle at var(--px, 50%) var(--py, 0%), color-mix(in oklab, var(--accent-9) 70%, white), transparent 70%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: 0;
+  transition: opacity 600ms var(--ease);
+}
+.glass:hover::after { opacity: 0.85; }
+/* Touch screens have no hover, so skip the spotlight and rim (each one is a repaint under a backdrop-filter). */
+@media (hover: none) {
+  .glass::before, .glass::after { display: none; }
+}
+/* Phones: a lighter blur. Every glass panel re-filters what is behind it each frame the backdrop moves. */
+@media (max-width: 767px) {
+  .glass { -webkit-backdrop-filter: blur(12px) saturate(1.3); backdrop-filter: blur(12px) saturate(1.3); }
+}
+}
+
+/* Navigation progress: a hairline at the top while the next page loads (components/shell/nav-progress.tsx). */
+.nav-progress { position: fixed; inset: 0 0 auto 0; z-index: 60; height: 2px; pointer-events: none; opacity: 0; transition: opacity 200ms var(--ease); }
+.nav-progress[data-on="true"] { opacity: 1; transition-delay: 80ms; }
+.nav-progress > i { display: block; height: 100%; width: 0; background: var(--accent-9); box-shadow: 0 0 8px var(--accent-9); transform-origin: left; }
+.nav-progress[data-on="true"] > i { animation: nav-progress 6s var(--ease-out) forwards; }
+@keyframes nav-progress { 0% { width: 0; } 10% { width: 40%; } 40% { width: 72%; } 100% { width: 92%; } }
+/* Sidebar links show a soft pulse while their page is on its way. */
+.nav-pending { animation: nav-pending 900ms ease-in-out infinite; }
+@keyframes nav-pending { 50% { opacity: 0.45; } }
+[data-tilt] { transition: transform 900ms var(--ease-out); transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); will-change: transform; }
+
+.bd { position: fixed; inset: 0; z-index: -1; overflow: hidden; background: var(--page-bg), var(--neutral-1); pointer-events: none; }
+/* Aurora blobs are soft radial gradients, not blurred discs: a 90px filter blur on three screen-sized
+   layers was the single biggest cost on every frame (measured ~4x the frame time). A gradient gives the
+   same glow for free and the drift stays on the compositor. */
+.bd-blob { position: absolute; border-radius: 50%; will-change: transform; background: radial-gradient(circle closest-side, var(--blob) 0%, color-mix(in oklab, var(--blob) 70%, transparent) 30%, color-mix(in oklab, var(--blob) 25%, transparent) 58%, transparent 78%); }
+/* Pointer parallax rides the independent `translate` property, so drift keyframes still run. */
+.bd-blob { translate: calc(var(--mx, 0) * var(--par, 10vmax)) calc(var(--my, 0) * var(--par, 10vmax)); }
+.bd-b1 { --blob: var(--blob-1); --par: -14vmax; width: 84vmax; height: 84vmax; left: -27vmax; top: -34vmax; animation: drift-a 140s ease-in-out infinite alternate; }
+.bd-b2 { --blob: var(--blob-2); --par: 18vmax; width: 76vmax; height: 76vmax; right: -26vmax; top: -4vmax; animation: drift-b 170s ease-in-out infinite alternate; }
+.bd-b3 { --blob: color-mix(in oklab, var(--accent-9) 38%, transparent); --par: -9vmax; width: 64vmax; height: 64vmax; left: 12vmax; bottom: -36vmax; animation: drift-a 200s ease-in-out infinite alternate-reverse; }
+@keyframes drift-a { to { transform: translate3d(8vmax, 6vmax, 0) scale(1.12); } }
+@keyframes drift-b { to { transform: translate3d(-9vmax, 5vmax, 0) scale(0.92); } }
+.bd-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.bd-dots {
+  position: absolute; inset: 0;
+  background-image: radial-gradient(circle at 1px 1px, var(--dots) 0.8px, transparent 1.3px);
+  background-size: 4px 4px;
+  -webkit-mask-image: linear-gradient(180deg, #000, transparent 50%);
+  mask-image: linear-gradient(180deg, #000, transparent 50%);
+  opacity: 0.3;
+}
+.bd-grain {
+  position: absolute; inset: 0; opacity: 0.22; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .9 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+[data-theme="dark"] .bd-grain { opacity: 0.16; }
+.bd-vignette { position: absolute; inset: 0; background: radial-gradient(120% 90% at 50% 40%, transparent 55%, oklch(0.12 0.05 275 / 0.3)); }
+:root:not([data-theme="dark"]) .bd-vignette { background: none; }
+
+.glow-text { background: linear-gradient(100deg, var(--neutral-12), color-mix(in oklab, var(--accent-9) 75%, var(--neutral-12)) 60%, color-mix(in oklab, oklch(0.6 0.2 310) 80%, var(--neutral-12))); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.neon { box-shadow: 0 0 0 1px color-mix(in oklab, var(--accent-9) 60%, transparent), 0 0 24px color-mix(in oklab, var(--accent-9) 45%, transparent); }
+
+@keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes grow-y { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@keyframes grow-x { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes fade-up { from { opacity: 0.75; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes pulse-ring { 0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--accent-9) 60%, transparent); } 100% { box-shadow: 0 0 0 10px transparent; } }
+.stagger > * { animation: fade-up 320ms var(--ease-out) forwards; }
+
+/* Backdrop, waves and charts derive from the workspace accent (relative colour syntax where supported). */
+@supports (color: oklch(from red l c h)) {
+  :root {
+    --blob-1: oklch(from var(--accent-9) 0.78 calc(c * 0.7) h / 0.4);
+    --blob-2: oklch(from var(--accent-9) 0.8 calc(c * 0.7) calc(h + 55) / 0.3);
+    --wave-a: oklch(from var(--accent-9) 0.62 c h);
+    --wave-b: oklch(from var(--accent-9) 0.66 c calc(h + 50));
+    --spot: oklch(from var(--accent-9) 0.7 c h / 0.2);
+    --page-bg: linear-gradient(180deg, oklch(from var(--accent-9) 0.88 calc(c * 0.4) h) 0%, oklch(from var(--accent-9) 0.945 calc(c * 0.18) h) 40%, oklch(0.975 0.012 275) 78%);
+  }
+  [data-theme="dark"] {
+    --blob-1: oklch(from var(--accent-9) 0.6 c h / 0.55);
+    --blob-2: oklch(from var(--accent-9) 0.6 c calc(h + 55) / 0.42);
+    --wave-a: oklch(from var(--accent-9) 0.55 c h);
+    --wave-b: oklch(from var(--accent-9) 0.6 c calc(h + 50));
+    --page-bg: radial-gradient(120% 80% at 50% 0%, oklch(from var(--accent-9) 0.36 calc(c * 0.7) h), oklch(from var(--accent-9) 0.22 calc(c * 0.45) h) 75%);
+  }
+  .glow-text { background-image: linear-gradient(100deg, var(--neutral-12), color-mix(in oklab, var(--accent-9) 70%, var(--neutral-12)) 55%, oklch(from var(--accent-9) 0.5 c calc(h + 50))); }
+  [data-theme="dark"] .glow-text { background-image: linear-gradient(100deg, var(--neutral-12), color-mix(in oklab, var(--accent-9) 75%, white) 60%, oklch(from var(--accent-9) 0.82 c calc(h + 50))); }
+}
+.ins-chart { --c1: var(--accent-9); }
+
+/* Collapsed sidebar rail (desktop/tablet): icons only, labels tuck away. */
+.sb[data-rail="true"] [data-sb-label] { display: none; }
+.sb[data-rail="true"] nav a, .sb[data-rail="true"] nav > div > div > a { justify-content: center; }
+.sb[data-rail="true"] .sb-center, .sb[data-rail="true"] button { justify-content: center; }
+.sb[data-rail="true"] .sb-head { flex-direction: column-reverse; height: auto; padding-block: 10px; gap: 6px; }
+.sb[data-rail="true"] .sb-head > div { flex: none; }
