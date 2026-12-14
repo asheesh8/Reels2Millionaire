@@ -1,8 +1,13 @@
-import { NextResponse, type NextRequest } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { NextResponse } from "next/server";
+import { auth } from "@/lib/auth/server";
 
-export async function POST(request: NextRequest) {
-  const supabase = await createClient();
-  await supabase.auth.signOut();
-  return NextResponse.redirect(new URL("/login", request.nextUrl.origin), { status: 303 });
+export async function POST(req: Request) {
+  const res = NextResponse.redirect(new URL("/login", req.url), 303);
+  try {
+    const r = await auth.api.signOut({ headers: req.headers, asResponse: true });
+    for (const c of r.headers.getSetCookie()) res.headers.append("set-cookie", c);
+  } catch {
+    // Already signed out.
+  }
+  return res;
 }

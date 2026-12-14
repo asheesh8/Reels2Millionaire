@@ -1,11 +1,11 @@
 import { AuthFrame } from "@/components/auth/frame";
 import { PasswordForm } from "./password-form";
 
-export const metadata = { title: "Set your password" };
+export const metadata = { title: "Change password" };
 
-export default function SetPasswordPage() {
+export default function ChangePasswordPage() {
   return (
-    <AuthFrame title="Set your password" lead="You'll use it with your email to sign in. At least 12 characters; a long phrase is best.">
+    <AuthFrame title="Change your password" lead="Type your current password, then the new one. Other devices get signed out.">
       <PasswordForm />
     </AuthFrame>
   );

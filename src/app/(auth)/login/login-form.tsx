@@ -4,9 +4,9 @@ import { useRouter } from "next/navigation";
 import { MailCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
-import { sendLink, signInWithPassword } from "@/lib/auth/actions";
+import { emailPasswordLink, signIn } from "@/lib/auth/actions";
 
-export function LoginForm({ notice }: { notice?: string }) {
+export function LoginForm({ notice, next }: { notice?: string; next?: string }) {
   const router = useRouter();
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
@@ -18,10 +18,11 @@ export function LoginForm({ notice }: { notice?: string }) {
     e.preventDefault();
     setBusy("password");
     setError(undefined);
-    const r = await signInWithPassword(email, password);
+    const r = await signIn(email, password);
     setBusy(null);
     if (!r.ok) return setError(r.error);
-    router.replace("/");
+    const to = r.next === "/login/verify" && next ? `${r.next}?next=${encodeURIComponent(next)}` : r.next;
+    router.replace(to);
     router.refresh();
   }
 
@@ -29,7 +30,7 @@ export function LoginForm({ notice }: { notice?: string }) {
     if (!email) return setError("Type your email first.");
     setBusy("link");
     setError(undefined);
-    const r = await sendLink(email);
+    const r = await emailPasswordLink(email);
     setBusy(null);
     if (!r.ok) return setError(r.error);
     setSent(true);
@@ -39,7 +40,7 @@ export function LoginForm({ notice }: { notice?: string }) {
     return (
       <div className="flex flex-col items-center gap-3 py-2 text-center">
         <MailCheck className="size-8 text-accent" />
-        <p className="text-sm">If that's the owner's email, a sign-in link is on its way. Open it on this device.</p>
+        <p className="text-sm">If that's the owner's email, a link to set your password is on its way. It works once, for 30 minutes.</p>
         <button onClick={() => setSent(false)} className="text-sm text-text-muted underline-offset-4 hover:text-text hover:underline">Back</button>
       </div>
     );

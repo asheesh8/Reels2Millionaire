@@ -1,15 +1,17 @@
 "use client";
 import * as React from "react";
-import { useRouter } from "next/navigation";
-import { supabaseBrowser } from "@/lib/supabase/client";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
-import { SignOut } from "../../setup/password/password-form";
+import { checkBackupCode, checkCode } from "@/lib/auth/actions";
 import { safeNext } from "@/lib/auth/steps";
 
 export function VerifyForm() {
   const router = useRouter();
+  const params = useSearchParams();
   const [code, setCode] = React.useState("");
+  const [backup, setBackup] = React.useState(false);
+  const [trust, setTrust] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string>();
 
@@ -17,31 +19,36 @@ export function VerifyForm() {
     e.preventDefault();
     setBusy(true);
     setError(undefined);
-    const supabase = supabaseBrowser();
-    const { data } = await supabase.auth.mfa.listFactors();
-    const clean = code.replace(/\s+/g, "");
-    // Try each verified authenticator, newest first, so a second phone never locks out the first.
-    const factors = [...(data?.totp ?? [])].filter((f) => f.status === "verified").sort((a, b) => b.created_at.localeCompare(a.created_at));
-    for (const f of factors) {
-      const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId: f.id, code: clean });
-      if (!error) {
-        router.replace(safeNext(new URLSearchParams(window.location.search).get("next")));
-        router.refresh();
-        return;
-      }
-    }
+    const r = backup ? await checkBackupCode(code) : await checkCode(code, trust);
     setBusy(false);
-    setError("That code didn't work. Codes change every 30 seconds; wait for the next one and try again.");
+    if (!r.ok) return setError(r.error);
+    router.replace(safeNext(params.get("next")));
+    router.refresh();
   }
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-4">
-      <Field label="Six-digit code" htmlFor="code">
-        <Input id="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" required autoFocus value={code} onChange={(e) => setCode(e.target.value)} className="text-center font-mono text-lg tracking-[0.4em]" />
-      </Field>
+      {backup ? (
+        <Field label="Backup code" htmlFor="code">
+          <Input id="code" autoComplete="one-time-code" required autoFocus value={code} onChange={(e) => setCode(e.target.value)} className="text-center font-mono" />
+        </Field>
+      ) : (
+        <Field label="Six-digit code" htmlFor="code">
+          <Input id="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" required autoFocus value={code} onChange={(e) => setCode(e.target.value)} className="text-center font-mono text-lg tracking-[0.4em]" />
+        </Field>
+      )}
+      {!backup ? (
+        <label className="flex items-center gap-2 text-sm text-text-muted">
+          <input type="checkbox" checked={trust} onChange={(e) => setTrust(e.target.checked)} className="size-4 accent-[var(--color-accent)]" />
+          Trust this device for 30 days
+        </label>
+      ) : null}
       {error ? <p className="text-sm text-danger" role="alert">{error}</p> : null}
-      <Button type="submit" variant="primary" size="lg" loading={busy}>Verify</Button>
-      <SignOut />
+      <Button type="submit" variant="primary" size="lg" loading={busy}>Open studio</Button>
+      <button type="button" onClick={() => { setBackup(!backup); setCode(""); setError(undefined); }} className="text-sm text-text-muted underline-offset-4 hover:text-text hover:underline">
+        {backup ? "Use the app code instead" : "Lost your phone? Use a backup code"}
+      </button>
+      <a href="/login" className="text-center text-xs text-text-faint underline-offset-4 hover:underline">Start over</a>
     </form>
   );
 }

@@ -15,14 +15,13 @@ Next: point the store at the real backend (Supabase or the Flask Faceless Studio
 
 ## Sign-in (owner only)
 
-Only `OWNER_EMAIL` can get in, and every page needs all three:
-1. **Email.** The first time (or after a forgotten password), "Email me a link" sends a one-time sign-in link.
-2. **Password.** Set on first sign-in (12+ characters); after that, email + password.
-3. **Authenticator app (TOTP).** Set up right after the password and asked for at every sign-in.
+Only `OWNER_EMAIL` can get in, and every page needs both:
+1. **Email + password.** The first time (or after a forgotten password), "Email me a link" sends a one-time link to set the password (12+ characters).
+2. **Authenticator app (TOTP).** Set up right after the first sign-in, asked for at every sign-in. Backup codes are shown once at setup.
 
+Login runs on [Better Auth](https://better-auth.com) with the studio's own Neon Postgres database (tables are created on first request).
+Emails go through the owner's own free Resend account (sender `onboarding@resend.dev`, which can only email the Resend account's own address).
 `src/proxy.ts` enforces the order on every request; `src/lib/auth/steps.ts` has the rules.
-Auth runs on Supabase (the arkitech-portal project). In Supabase → Authentication → URL Configuration,
-add `https://<your-studio-domain>/auth/callback` to Redirect URLs, or the emailed link opens the CRM instead.
 
 ## Run it
 
