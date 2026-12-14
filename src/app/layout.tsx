@@ -4,8 +4,6 @@ import { cookies } from "next/headers";
 import "./globals.css";
 import { Backdrop } from "@/components/ui/backdrop";
 import { ToastProvider } from "@/components/ui/toast";
-import { StudioProvider } from "@/lib/studio/store";
-import { Shell } from "@/components/shell/shell";
 
 const ui = Schibsted_Grotesk({ variable: "--font-ui", subsets: ["latin"], display: "swap" });
 const display = Libre_Caslon_Display({ variable: "--font-display", subsets: ["latin"], weight: "400", display: "swap" });
@@ -31,9 +29,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body className="flex min-h-full flex-col">
         <Backdrop />
         <ToastProvider>
-          <StudioProvider>
-            <Shell>{children}</Shell>
-          </StudioProvider>
+          {children}
         </ToastProvider>
       </body>
     </html>

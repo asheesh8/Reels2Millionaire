@@ -2,7 +2,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, CalendarDays, Clapperboard, Home, Inbox, MoreHorizontal, RotateCcw, Search, Workflow, X } from "lucide-react";
+import { BarChart3, CalendarDays, Clapperboard, Home, Inbox, KeyRound, LogOut, MoreHorizontal, RotateCcw, Search, Workflow, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
@@ -62,6 +62,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           <button onClick={() => dispatch({ type: "reset" })} className="flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-sm text-text-muted transition-colors hover:bg-surface-hover hover:text-text">
             <RotateCcw className="size-4" strokeWidth={1.75} /> Reset sample data
           </button>
+          <AccountLinks />
         </nav>
         <div className="p-3 pt-0">
           <div className="flex items-center gap-2.5 rounded-lg border border-border bg-control px-2.5 py-2">
@@ -126,10 +127,23 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <div className="grid gap-0.5" onClick={() => setMore(false)}>
               {NAV.filter((n) => !n.dock).map(link)}
               <ThemeToggle row />
+              <AccountLinks />
             </div>
           </div>
         </div>
       ) : null}
     </div>
+  );
+}
+
+function AccountLinks() {
+  const row = "flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-sm text-text-muted transition-colors hover:bg-surface-hover hover:text-text";
+  return (
+    <>
+      <Link href="/setup/password" className={row}><KeyRound className="size-4" strokeWidth={1.75} /> Change password</Link>
+      <form action="/auth/signout" method="post">
+        <button className={row}><LogOut className="size-4" strokeWidth={1.75} /> Sign out</button>
+      </form>
+    </>
   );
 }

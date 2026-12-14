@@ -13,9 +13,21 @@ Drag and drop (mouse, touch press-and-hold, or keyboard: Space, arrows, Space):
 Today it runs on sample data kept in the browser (src/lib/studio/sample.ts, store.tsx).
 Next: point the store at the real backend (Supabase or the Flask Faceless Studio API) and the official posting APIs.
 
+## Sign-in (owner only)
+
+Only `OWNER_EMAIL` can get in, and every page needs all three:
+1. **Email.** The first time (or after a forgotten password), "Email me a link" sends a one-time sign-in link.
+2. **Password.** Set on first sign-in (12+ characters); after that, email + password.
+3. **Authenticator app (TOTP).** Set up right after the password and asked for at every sign-in.
+
+`src/proxy.ts` enforces the order on every request; `src/lib/auth/steps.ts` has the rules.
+Auth runs on Supabase (the arkitech-portal project). In Supabase → Authentication → URL Configuration,
+add `https://<your-studio-domain>/auth/callback` to Redirect URLs, or the emailed link opens the CRM instead.
+
 ## Run it
 
 ```bash
 pnpm install
-pnpm dev        # http://localhost:3000
+cp .env.example .env.local   # fill in the values
+pnpm dev                     # http://localhost:3000
 ```
