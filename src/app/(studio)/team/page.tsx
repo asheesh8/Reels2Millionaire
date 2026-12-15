@@ -103,7 +103,7 @@ export default function Team() {
                   <div key={m.id} className={cn("flex max-w-[85%] flex-col gap-1", mine && "self-end items-end")}>
                     <Mono className="normal-case tracking-normal">
                       {nameOf(m.from, agents)} → {nameOf(m.to, agents)} · {timeAgo(m.ts)}
-                      {m.source === "quick" ? " · quick answer" : ""}
+                      {m.source === "quick" ? " · quick reply (Gemini stand-in)" : ""}
                     </Mono>
                     <div className={cn("whitespace-pre-wrap break-words rounded-xl px-3.5 py-2.5 text-sm leading-relaxed", mine ? "bg-accent text-on-accent" : "border border-border bg-control")}>{m.body}</div>
                     {!mine && m.options.length ? (
