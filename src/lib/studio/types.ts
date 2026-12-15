@@ -98,3 +98,24 @@ export const STUDIO_CHANNEL: Channel = {
   time: "",
   accounts: { tiktok: "off", youtube: "off", instagram: "off", facebook: "off" },
 };
+
+export type Clip = {
+  id: string;
+  jobId: string;
+  shot: string | null;
+  /** "clip" = one shot, "video" = the finished cut. */
+  kind: "clip" | "video";
+  /** Who made it: mac, kaggle, hybrid (final composite), codex, edit. */
+  source: string;
+  label: string;
+  /** Plays through /api/media (private, signed-in only). */
+  src: string;
+  /** A still of the first frame, for the grid. */
+  poster: string | null;
+  width: number | null;
+  height: number | null;
+  size: number;
+  duration: number | null;
+  fps: number | null;
+  renderedAt: string;
+};

@@ -309,10 +309,208 @@ def tick(cfg, state):
         json.dump({"videos": res.get("videos", []), "jobOrder": res.get("jobOrder", [])}, f, indent=1)
 
 
+# ---------------------------------------------------------------- clip uploads
+# Every new render in jobs/ gets a small web copy (fits one request) and a still,
+# uploaded to the dashboard's private storage so it shows on the Clips page.
+CACHE = os.path.join(HERE, "cache")
+UPLOADS = os.path.join(HERE, "uploads.json")
+MAX_BYTES = 4_300_000
+SKIP_DIRS = {"edit", "public", "node_modules", "frames", "unused", "tmp"}
+
+
+def load_uploads():
+    try:
+        with open(UPLOADS) as f:
+            return json.load(f)
+    except Exception:
+        return {"files": {}, "hashes": {}}
+
+
+def save_uploads(u):
+    with open(UPLOADS + ".tmp", "w") as f:
+        json.dump(u, f)
+    os.replace(UPLOADS + ".tmp", UPLOADS)
+
+
+def renders():
+    """(job, relative path, full path) for every mp4 under jobs/, oldest first."""
+    found = []
+    try:
+        names = sorted(os.listdir(JOBS))
+    except FileNotFoundError:
+        return found
+    for job in names:
+        jd = os.path.join(JOBS, job)
+        if not os.path.isdir(jd) or job.startswith(".") or "unused" in job:
+            continue
+        for root, dirs, files in os.walk(jd):
+            dirs[:] = [d for d in dirs if d not in SKIP_DIRS and not d.startswith(".")]
+            for f in files:
+                if f.endswith(".mp4") and not f.startswith("."):
+                    full = os.path.join(root, f)
+                    found.append((job, os.path.relpath(full, JOBS), full))
+    found.sort(key=lambda x: os.path.getmtime(x[2]))
+    return found
+
+
+def describe(job, rel):
+    """kind, source, shot, label for a file like full-video-01/clips/a/shot02_4k.mp4."""
+    parts = rel.split("/")
+    name = parts[-1][:-4]
+    folders = [p.lower() for p in parts[1:-1]]
+    low = rel.lower()
+    if name in (job, "final") and len(parts) == 2:
+        return "video", "edit", None, "Full video"
+    if "veo" in folders or "_veo" in low:
+        source = "veo"
+    elif "kaggle" in low or any(f in ("a", "b", "c", "d") for f in folders):
+        source = "kaggle"
+    elif "mac" in folders or name.endswith("_mac"):
+        source = "mac"
+    elif "hybrid" in folders or "_new" in name:
+        source = "hybrid"
+    elif "codex" in low:
+        source = "codex"
+    else:
+        source = "other"
+    m = re.search(r"shots?(\d+)(?:-(\d+))?", name)
+    shot = m.group(1) if m else None
+    if m:
+        rest = (name[:m.start()] + " " + name[m.end():]).replace("_", " ").replace(source, "" if source != "other" else source)
+        rest = " ".join(rest.split())
+        head = f"Shots {m.group(1)}-{m.group(2)}" if m.group(2) else f"Shot {shot}"
+        label = head + (f" · {rest}" if rest else "")
+    else:
+        label = name.replace("_", " ").replace("-", " ")
+    return "clip", source, shot, label[:110]
+
+
+def probe(path):
+    try:
+        out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height,r_frame_rate:format=duration", "-of", "json", path], capture_output=True, text=True, timeout=20).stdout
+        j = json.loads(out)
+        st = (j.get("streams") or [{}])[0]
+        num, _, den = (st.get("r_frame_rate") or "0/1").partition("/")
+        fps = float(num) / float(den or 1) if float(den or 1) else 0
+        return {"duration": float(j.get("format", {}).get("duration") or 0), "fps": round(fps, 3), "width": st.get("width") or 0, "height": st.get("height") or 0}
+    except Exception:
+        return {"duration": 0, "fps": 0, "width": 0, "height": 0}
+
+
+def web_copy(src, dst, info):
+    """Small, fast-start H.264 copy (long side 1280, no audio: the player is silent)."""
+    w, h = info["width"] or 720, info["height"] or 1280
+    scale = "scale=-2:'min(1280,ih)'" if h >= w else "scale='min(1280,iw)':-2"
+    base = ["ffmpeg", "-y", "-v", "error", "-i", src, "-vf", scale + ",format=yuv420p", "-c:v", "libx264", "-preset", "veryfast", "-an", "-movflags", "+faststart"]
+    subprocess.run(base + ["-crf", "19", dst], check=True, timeout=600)
+    if os.path.getsize(dst) > MAX_BYTES and info["duration"] > 0:
+        kbps = int(MAX_BYTES * 8 * 0.9 / info["duration"] / 1000)
+        subprocess.run(base + ["-b:v", f"{kbps}k", "-maxrate", f"{kbps}k", "-bufsize", f"{kbps * 2}k", dst], check=True, timeout=600)
+    return os.path.getsize(dst) <= MAX_BYTES
+
+
+def still(src, dst, info):
+    at = min(0.5, max(0.0, info["duration"] / 3))
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", f"{at:.2f}", "-i", src, "-frames:v", "1", "-vf", "scale=-2:480", "-q:v", "6", dst], check=True, timeout=60)
+
+
+def send_file(cfg, params, path, ctype):
+    from urllib.parse import urlencode
+    url = cfg.get("STUDIO_URL", "https://faceless-studio-sand.vercel.app").rstrip("/") + "/api/worker/upload?" + urlencode(params)
+    with open(path, "rb") as f:
+        body = f.read()
+    req = urllib.request.Request(url, data=body, method="POST", headers={"Authorization": f"Bearer {cfg['WORKER_TOKEN']}", "Content-Type": ctype, "User-Agent": "studio-sync/1"})
+    with urllib.request.urlopen(req, timeout=120) as r:
+        return json.loads(r.read().decode())
+
+
+def file_hash(path):
+    h = hashlib.sha1()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def upload_new(cfg, up):
+    os.makedirs(CACHE, exist_ok=True)
+    for job, rel, full in renders():
+        try:
+            stat = os.stat(full)
+        except FileNotFoundError:
+            continue
+        sig = f"{stat.st_size}:{int(stat.st_mtime)}"
+        if up["files"].get(rel) == sig or time.time() - stat.st_mtime < 20:  # done, or still being written
+            continue
+        digest = file_hash(full)
+        if up["hashes"].get(digest) and up["hashes"][digest] != rel:  # same file copied elsewhere
+            up["files"][rel] = sig
+            save_uploads(up)
+            continue
+        info = probe(full)
+        kind, source, shot, label = describe(job, rel)
+        web = os.path.join(CACHE, "web.mp4")
+        jpg = os.path.join(CACHE, "still.jpg")
+        try:
+            if not web_copy(full, web, info):
+                log(f"upload skip (too big even small) {rel}")
+                up["files"][rel] = sig
+                save_uploads(up)
+                continue
+        except Exception as e:
+            if stat.st_size > MAX_BYTES:
+                log(f"upload skip {rel}: {e}")
+                up["files"][rel] = sig
+                save_uploads(up)
+                continue
+            web = full  # no ffmpeg: send the original if it's small enough
+        params = {"id": rel, "kind": kind, "source": source, "job": job, "label": label,
+                  "duration": info["duration"], "fps": info["fps"], "width": info["width"], "height": info["height"],
+                  "rendered": dt.datetime.fromtimestamp(stat.st_mtime, dt.timezone.utc).isoformat()}
+        if shot:
+            params["shot"] = shot
+        if web != full:  # the web copy is scaled; report its real size
+            small = probe(web)
+            params["width"], params["height"] = small["width"] or info["width"], small["height"] or info["height"]
+        send_file(cfg, params, web, "video/mp4")
+        try:
+            still(full, jpg, info)
+            send_file(cfg, {"id": rel[:-4] + ".jpg", "poster_for": rel}, jpg, "image/jpeg")
+        except Exception as e:
+            log(f"still failed {rel}: {e}")
+        up["files"][rel] = sig
+        up["hashes"][digest] = rel
+        save_uploads(up)
+        log(f"uploaded {rel} ({source})")
+
+
+def uploader():
+    up = load_uploads()
+    while True:
+        cfg = env()
+        if cfg.get("WORKER_TOKEN") and cfg.get("UPLOAD_CLIPS", "1") != "0":
+            try:
+                upload_new(cfg, up)
+            except Exception as e:
+                log(f"upload error: {e}")
+        time.sleep(15)
+
+
 def main():
     once = "--once" in sys.argv
     state = load_state()
+    me = os.path.abspath(__file__)
+    born = os.path.getmtime(me)
+    if not once:
+        threading.Thread(target=uploader, daemon=True).start()
     while True:
+        # Updated copy of this script dropped in? Restart into it.
+        try:
+            if os.path.getmtime(me) != born:
+                log("script updated, restarting")
+                os.execv(sys.executable, [sys.executable, me] + sys.argv[1:])
+        except OSError:
+            pass
         cfg = env()
         if not cfg.get("WORKER_TOKEN"):
             log("WORKER_TOKEN missing in studio-team/.env")

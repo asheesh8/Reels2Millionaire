@@ -1,0 +1,28 @@
+import { headers } from "next/headers";
+import { get } from "@vercel/blob";
+import { auth, ensureDb } from "@/lib/auth/server";
+import { isOwner } from "@/lib/auth/steps";
+
+/** Streams a private clip to the signed-in owner only. */
+export const dynamic = "force-dynamic";
+
+export async function GET(req: Request) {
+  await ensureDb();
+  const s = await auth.api.getSession({ headers: await headers() });
+  const u = s?.user as { email?: string; twoFactorEnabled?: boolean } | undefined;
+  if (!u || !isOwner(u.email) || !u.twoFactorEnabled) return new Response("Not signed in", { status: 401 });
+  const p = new URL(req.url).searchParams.get("p") ?? "";
+  if (!p.startsWith("studio/") || p.includes("..")) return new Response("Bad path", { status: 400 });
+  const r = await get(p, { access: "private", ifNoneMatch: req.headers.get("if-none-match") ?? undefined });
+  if (!r) return new Response("Not found", { status: 404 });
+  if (r.statusCode === 304) return new Response(null, { status: 304, headers: { ETag: r.blob.etag, "Cache-Control": "private, no-cache" } });
+  return new Response(r.stream, {
+    headers: {
+      "Content-Type": r.blob.contentType,
+      "Content-Length": String(r.blob.size),
+      "X-Content-Type-Options": "nosniff",
+      ETag: r.blob.etag,
+      "Cache-Control": "private, no-cache",
+    },
+  });
+}

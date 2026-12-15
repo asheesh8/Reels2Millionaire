@@ -11,7 +11,7 @@ export async function proxy(request: NextRequest) {
   const path = url.pathname;
 
   // Better Auth's own endpoints, the Mac's token-checked door and sign-out check access themselves.
-  if (path.startsWith("/api/auth/") || path.startsWith("/api/worker/") || path === "/auth/signout") return NextResponse.next();
+  if (path.startsWith("/api/auth/") || path.startsWith("/api/worker/") || path === "/api/media" || path === "/auth/signout") return NextResponse.next();
 
   if (!configured()) {
     return new NextResponse(

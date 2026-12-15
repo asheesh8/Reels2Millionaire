@@ -48,4 +48,22 @@ create table if not exists studio_video (
   file_url text,
   updated_at timestamptz not null default now()
 );
+create table if not exists studio_clip (
+  id text primary key,
+  job_id text not null,
+  shot text,
+  kind text not null default 'clip',
+  source text not null default 'mac',
+  label text not null default '',
+  pathname text not null,
+  size int not null default 0,
+  duration real,
+  fps real,
+  width int,
+  height int,
+  rendered_at timestamptz not null default now(),
+  uploaded_at timestamptz not null default now()
+);
+create index if not exists studio_clip_job on studio_clip (job_id, rendered_at desc);
+alter table studio_clip add column if not exists poster text;
 `;

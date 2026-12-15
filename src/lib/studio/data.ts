@@ -1,6 +1,6 @@
 import "server-only";
 import { pool } from "@/lib/auth/server";
-import type { Agent, Channel, Job, RoomMessage, Video } from "./types";
+import type { Agent, Channel, Clip, Job, RoomMessage, Video } from "./types";
 
 const iso = (d: Date | null) => (d ? new Date(d).toISOString() : null);
 
@@ -44,4 +44,26 @@ export async function loadTeam(): Promise<{ agents: Agent[]; messages: RoomMessa
     agents: a.rows.map((r): Agent => ({ id: r.id, name: r.name, role: r.role, status: r.status, detail: r.detail, lastSeen: iso(r.last_seen) })),
     messages: m.rows.map((r): RoomMessage => ({ id: r.id, ts: iso(r.ts)!, from: r.sender, to: r.recipient, body: r.body, source: r.source, delivered: r.delivered })),
   };
+}
+
+export async function loadClips(): Promise<Clip[]> {
+  const r = await pool.query("select * from studio_clip order by rendered_at desc limit 400");
+  return r.rows.map(
+    (c): Clip => ({
+      id: c.id,
+      jobId: c.job_id,
+      shot: c.shot,
+      kind: c.kind === "video" ? "video" : "clip",
+      source: c.source,
+      label: c.label,
+      src: `/api/media?p=${encodeURIComponent(c.pathname)}`,
+      poster: c.poster ? `/api/media?p=${encodeURIComponent(c.poster)}` : null,
+      width: c.width,
+      height: c.height,
+      size: c.size,
+      duration: c.duration,
+      fps: c.fps,
+      renderedAt: iso(c.rendered_at)!,
+    }),
+  );
 }

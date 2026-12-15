@@ -3,7 +3,7 @@ import { headers } from "next/headers";
 import { randomUUID } from "node:crypto";
 import { auth, ensureDb, pool } from "@/lib/auth/server";
 import { isOwner } from "@/lib/auth/steps";
-import { loadStudio, loadTeam } from "./data";
+import { loadClips, loadStudio, loadTeam } from "./data";
 import type { VideoStatus } from "./types";
 
 async function requireOwner() {
@@ -16,6 +16,11 @@ async function requireOwner() {
 export async function getStudio() {
   await requireOwner();
   return loadStudio();
+}
+
+export async function getClips() {
+  await requireOwner();
+  return loadClips();
 }
 
 export async function getTeam() {

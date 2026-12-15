@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { timingSafeEqual } from "node:crypto";
 import { ensureDb, pool } from "@/lib/auth/server";
+import { workerAuthorized as authorized } from "@/lib/studio/worker-auth";
 
 /**
  * The Mac's door into the studio. The sync script on the Mac calls this every
@@ -23,13 +23,6 @@ type In = {
 const STAGE = new Set(["done", "running", "waiting", "flag"]);
 const AGENT_STATUS = new Set(["working", "idle", "waiting", "offline", "error"]);
 const str = (v: unknown, max = 500) => (typeof v === "string" ? v.slice(0, max) : "");
-
-function authorized(req: Request) {
-  const want = process.env.WORKER_TOKEN ?? "";
-  const got = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
-  if (want.length < 32 || got.length !== want.length) return false;
-  return timingSafeEqual(Buffer.from(got), Buffer.from(want));
-}
 
 export async function POST(req: Request) {
   if (!authorized(req)) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
