@@ -287,11 +287,9 @@ def run_codex(msg, cfg):
         env["PATH"] = os.path.dirname(exe) + os.pathsep + env.get("PATH", "")
         # Codex CLI flags changed between versions: try the newest spelling first, fall back on a usage error.
         tries = [
-            ["exec", "--full-auto", "--skip-git-repo-check", "--cd", TEAM, "--output-last-message", out, prompt],
+            ["exec", "--sandbox", "workspace-write", "--skip-git-repo-check", "--cd", TEAM, "--output-last-message", out, prompt],
             ["exec", "--sandbox", "workspace-write", "--skip-git-repo-check", "-C", TEAM, "-o", out, prompt],
-            ["exec", "--skip-git-repo-check", prompt],
-            ["exec", prompt],
-        ]
+        ]  # Never fall back to the user's default (it may be full access) or a bypass flag.
         reply, r = "", None
         for args in tries:
             r = subprocess.run([exe] + args, capture_output=True, text=True, timeout=60 * 60, env=env, cwd=TEAM, stdin=subprocess.DEVNULL)
