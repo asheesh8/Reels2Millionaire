@@ -100,6 +100,11 @@ function mock(to: string, body: string): Reply[] {
 export async function answerInRoom(messageId: string) {
   const m = (await pool.query("select sender, recipient, body from studio_message where id = $1", [messageId])).rows[0];
   if (!m || m.sender !== "ashish") return;
+  // Straight to Codex while the Mac is on: the real Codex answers, no stand-in needed.
+  if (m.recipient === "codex") {
+    const mac = (await pool.query("select last_seen from studio_agent where id = 'mac'")).rows[0];
+    if (mac?.last_seen && Date.now() - new Date(mac.last_seen).getTime() < 120_000) return;
+  }
   let replies: Reply[];
   try {
     if (process.env.ROOM_MODEL === "mock") replies = mock(m.recipient, m.body);

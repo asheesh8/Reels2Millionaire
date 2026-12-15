@@ -53,7 +53,11 @@ export async function POST(req: Request) {
       if (!id || !m.body) continue;
       const ts = m.ts && !Number.isNaN(Date.parse(m.ts)) ? m.ts : new Date().toISOString();
       await client.query(
-        "insert into studio_message (id, ts, sender, recipient, body, source, delivered) values ($1,$2,$3,$4,$5,'room',true) on conflict (id) do nothing",
+        // log.md only has minute precision, so a fresh message is stamped with the time it arrives here.
+        // That keeps replies after the dashboard messages they answer. Older ones (backfill) keep their own time.
+        `insert into studio_message (id, ts, sender, recipient, body, source, delivered)
+         values ($1, case when $2::timestamptz > now() - interval '15 minutes' then clock_timestamp() else $2::timestamptz end, $3, $4, $5, 'room', true)
+         on conflict (id) do nothing`,
         [id, ts, str(m.from, 40).toLowerCase() || "team", str(m.to, 40).toLowerCase() || "team", str(m.body, 8000)],
       );
     }
