@@ -16,7 +16,8 @@ const TONE: Record<string, "success" | "accent" | "warning" | "danger" | "neutra
 const LABEL: Record<string, string> = { working: "Working", idle: "Ready", waiting: "Waiting", error: "Problem", offline: "Offline" };
 /** Agents count as offline when the Mac hasn't reported them for 2 minutes. */
 const live = (a: Agent) => (a.lastSeen && Date.now() - Date.parse(a.lastSeen) < 120_000 ? a.status : "offline");
-const nameOf = (id: string, agents: Agent[]) => (id === "ashish" ? "You" : id === "team" ? "Everyone" : agents.find((a) => a.id === id)?.name ?? id);
+const KNOWN: Record<string, string> = { claude: "Claude", codex: "Codex", kaggle: "Kaggle animator", mac: "Mac worker", editor: "Editor" };
+const nameOf = (id: string, agents: Agent[]) => (id === "ashish" ? "You" : id === "team" ? "Everyone" : agents.find((a) => a.id === id)?.name ?? KNOWN[id] ?? id);
 
 export default function Team() {
   const [agents, setAgents] = React.useState<Agent[]>([]);
@@ -26,6 +27,7 @@ export default function Team() {
   const [text, setText] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   const end = React.useRef<HTMLDivElement>(null);
+  const [waitingSince, setWaitingSince] = React.useState<number | null>(null);
 
   const pull = React.useCallback(() => getTeam().then((t) => { setAgents(t.agents); setMessages(t.messages); }).catch(() => {}).finally(() => setLoaded(true)), []);
   React.useEffect(() => {
@@ -37,16 +39,33 @@ export default function Team() {
   const shown = who === "team" ? messages : messages.filter((m) => m.from === who || m.to === who);
   React.useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
-  }, [shown.length, who]);
+  }, [shown.length, who, waitingSince]);
 
+  // After Ashish writes, show "typing" until someone answers (or 60 s pass).
+  const lastMine = [...messages].reverse().find((m) => m.from === "ashish");
+  const answered = lastMine ? messages.some((m) => m.from !== "ashish" && m.ts > lastMine.ts) : true;
+  React.useEffect(() => {
+    if (waitingSince && (answered || Date.now() - waitingSince > 60_000)) setWaitingSince(null);
+  }, [answered, waitingSince, messages]);
+  React.useEffect(() => {
+    if (!waitingSince) return;
+    const t = setInterval(pull, 2000);
+    return () => clearInterval(t);
+  }, [waitingSince, pull]);
+
+  async function post(body: string, to: string, choice?: { messageId: string }) {
+    setBusy(true);
+    await sendToAgent(to, body, choice).catch(() => {});
+    setBusy(false);
+    setWaitingSince(Date.now());
+    pull();
+  }
   async function send(e: React.FormEvent) {
     e.preventDefault();
     if (!text.trim()) return;
-    setBusy(true);
-    await sendToAgent(who, text).catch(() => {});
+    const body = text;
     setText("");
-    setBusy(false);
-    pull();
+    await post(body, who);
   }
 
   const current = agents.find((a) => a.id === who);
@@ -76,18 +95,44 @@ export default function Team() {
             </div>
             <div className="flex max-h-[60dvh] flex-1 flex-col gap-3 overflow-y-auto px-5 py-4">
               {shown.length === 0 ? <p className="m-auto text-sm text-text-muted">No messages yet.</p> : null}
-              {shown.map((m) => {
+              {shown.map((m, i) => {
                 const mine = m.from === "ashish";
+                // Buttons stay tappable on the newest messages until one is picked.
+                const live = !m.chosen && !shown.slice(i + 1).some((x) => x.from === "ashish");
                 return (
                   <div key={m.id} className={cn("flex max-w-[85%] flex-col gap-1", mine && "self-end items-end")}>
                     <Mono className="normal-case tracking-normal">
                       {nameOf(m.from, agents)} → {nameOf(m.to, agents)} · {timeAgo(m.ts)}
-                      {mine && !m.delivered ? " · waiting for your Mac" : ""}
+                      {m.source === "quick" ? " · quick answer" : ""}
                     </Mono>
                     <div className={cn("whitespace-pre-wrap break-words rounded-xl px-3.5 py-2.5 text-sm leading-relaxed", mine ? "bg-accent text-on-accent" : "border border-border bg-control")}>{m.body}</div>
+                    {!mine && m.options.length ? (
+                      <div className="flex flex-wrap gap-1.5 pt-0.5">
+                        {m.options.map((o) => {
+                          const picked = m.chosen === o.value;
+                          return (
+                            <button
+                              key={o.label}
+                              type="button"
+                              disabled={!live || busy}
+                              onClick={() => void post(o.value, m.from, { messageId: m.id })}
+                              className={cn(
+                                "rounded-full border px-3 py-1 text-xs transition-colors",
+                                picked ? "border-accent bg-accent text-on-accent" : live ? "border-accent/50 text-accent-text hover:bg-accent-subtle" : "border-border text-text-faint",
+                              )}
+                            >
+                              {o.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : null}
                   </div>
                 );
               })}
+              {waitingSince && !answered ? (
+                <div className="flex items-center gap-2 text-xs text-text-muted"><span className="flex gap-1">{[0, 1, 2].map((d) => <span key={d} className="size-1.5 animate-bounce rounded-full bg-text-faint" style={{ animationDelay: `${d * 150}ms` }} />)}</span> The team is reading…</div>
+              ) : null}
               <div ref={end} />
             </div>
             <form onSubmit={send} className="flex items-end gap-2 border-t border-border p-3">

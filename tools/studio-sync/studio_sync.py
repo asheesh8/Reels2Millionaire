@@ -311,12 +311,14 @@ def tick(cfg, state):
         if m["id"] in state["delivered"]:
             continue
         to = m.get("to") or "team"
-        names = {"claude": "Claude", "codex": "Codex", "kaggle": "Kaggle runner", "mac": "Mac worker", "team": "team"}
-        append_room("Ashish (dashboard)", names.get(to, to), m["body"])
+        frm = m.get("from") or "ashish"
+        names = {"claude": "Claude", "codex": "Codex", "kaggle": "Kaggle runner", "mac": "Mac worker", "team": "team", "ashish": "Ashish", "editor": "Editor"}
+        # Cloud agents' and quick-answer replies are mirrored too, marked "(dashboard)" so they aren't re-sent.
+        append_room(f"{names.get(frm, frm)} (dashboard)", names.get(to, to), m["body"])
         state["delivered"].append(m["id"])
         log(f"delivered {m['id']} to {to}")
         # Running Codex straight from the dashboard is opt-in: CODEX_FROM_DASHBOARD=1 in studio-team/.env.
-        if to == "codex" and cfg.get("CODEX_FROM_DASHBOARD") == "1" and not codex_busy.is_set():
+        if frm == "ashish" and to == "codex" and cfg.get("CODEX_FROM_DASHBOARD") == "1" and not codex_busy.is_set():
             threading.Thread(target=run_codex, args=(m, cfg), daemon=True).start()
     with open(os.path.join(HERE, "decisions.json"), "w") as f:
         json.dump({"videos": res.get("videos", []), "jobOrder": res.get("jobOrder", [])}, f, indent=1)

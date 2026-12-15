@@ -116,7 +116,7 @@ export async function POST(req: Request) {
   }
 
   const [outbox, decisions, order, exports] = await Promise.all([
-    pool.query("select id, recipient as to, body, ts from studio_message where source = 'dashboard' and not delivered order by ts limit 20"),
+    pool.query("select id, sender as from, recipient as to, body, ts from studio_message where source in ('dashboard','cloud','quick') and not delivered order by ts limit 20"),
     pool.query("select id, status, slot from studio_video"),
     pool.query("select id from studio_job order by sort, updated_at"),
     pool.query(

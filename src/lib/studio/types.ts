@@ -84,9 +84,14 @@ export type RoomMessage = {
   from: string;
   to: string;
   body: string;
-  /** "room" = from log.md on the Mac, "dashboard" = typed here. */
+  /** "room" = from log.md on the Mac, "dashboard" = typed here, "cloud" = posted by a cloud agent or the quick-answer layer. */
   source: string;
   delivered: boolean;
+  /** Tap-to-send follow-ups offered with this message. */
+  options: { label: string; value: string }[];
+  replyTo: string | null;
+  /** The option Ashish tapped, if any. */
+  chosen: string | null;
 };
 
 /** Fallback for videos and jobs that don't belong to a channel yet. */

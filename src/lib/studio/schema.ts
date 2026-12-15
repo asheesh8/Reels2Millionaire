@@ -66,6 +66,9 @@ create table if not exists studio_clip (
 );
 create index if not exists studio_clip_job on studio_clip (job_id, rendered_at desc);
 alter table studio_clip add column if not exists poster text;
+alter table studio_message add column if not exists options jsonb;
+alter table studio_message add column if not exists reply_to text;
+alter table studio_message add column if not exists chosen text;
 create table if not exists studio_track (
   id text primary key,
   name text not null,

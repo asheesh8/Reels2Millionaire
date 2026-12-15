@@ -43,7 +43,7 @@ export async function loadTeam(): Promise<{ agents: Agent[]; messages: RoomMessa
   ]);
   return {
     agents: a.rows.map((r): Agent => ({ id: r.id, name: r.name, role: r.role, status: r.status, detail: r.detail, lastSeen: iso(r.last_seen) })),
-    messages: m.rows.map((r): RoomMessage => ({ id: r.id, ts: iso(r.ts)!, from: r.sender, to: r.recipient, body: r.body, source: r.source, delivered: r.delivered })),
+    messages: m.rows.map(toRoomMessage),
   };
 }
 
@@ -103,4 +103,18 @@ export async function loadEdit(clipId: string): Promise<Edit> {
 export async function loadExports(clipId: string): Promise<Export[]> {
   const r = await pool.query("select * from studio_export where clip_id = $1 order by created_at desc limit 20", [clipId]);
   return r.rows.map((x): Export => ({ id: x.id, clipId: x.clip_id, withMusic: x.with_music, trackId: x.track_id, status: x.status, result: x.result, error: x.error, createdAt: iso(x.created_at)! }));
+}
+
+export function opts(raw: unknown): { label: string; value: string }[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((o) => (typeof o === "string" ? { label: o, value: o } : o && typeof o === "object" ? { label: String((o as { label?: unknown }).label ?? ""), value: String((o as { value?: unknown }).value ?? (o as { label?: unknown }).label ?? "") } : null))
+    .filter((o): o is { label: string; value: string } => !!o && !!o.label.trim())
+    .map((o) => ({ label: o.label.slice(0, 60), value: (o.value || o.label).slice(0, 500) }))
+    .slice(0, 4);
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function toRoomMessage(r: any): RoomMessage {
+  return { id: r.id, ts: iso(r.ts)!, from: r.sender, to: r.recipient, body: r.body, source: r.source, delivered: r.delivered, options: opts(r.options), replyTo: r.reply_to ?? null, chosen: r.chosen ?? null };
 }
