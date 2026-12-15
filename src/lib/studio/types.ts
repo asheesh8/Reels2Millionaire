@@ -126,7 +126,8 @@ export type Clip = {
 };
 
 /** A song in the private music library (for previews and exports). */
-export type Track = { id: string; name: string; src: string; size: number; duration: number | null; createdAt: string };
+/** youtubeId set = a linked YouTube song: plays through YouTube's own player for lining up only, never downloaded or exported. */
+export type Track = { id: string; name: string; src: string; size: number; duration: number | null; createdAt: string; youtubeId: string | null };
 
 /**
  * How the song sits under the video. All times in seconds.

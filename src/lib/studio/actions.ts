@@ -7,7 +7,7 @@ import { auth, ensureDb, pool } from "@/lib/auth/server";
 import { isOwner } from "@/lib/auth/steps";
 import { del, head } from "@vercel/blob";
 import { cleanSettings, loadClips, loadEdit, loadExports, loadStudio, loadTeam, loadTracks } from "./data";
-import type { VideoStatus } from "./types";
+import type { Export, Track, VideoStatus } from "./types";
 
 async function requireOwner() {
   await ensureDb();
@@ -86,6 +86,38 @@ export async function addTrack(pathname: string, name: string, duration: number 
   return loadTracks();
 }
 
+/** Pulls the video id out of any YouTube / YouTube Music link. */
+function youtubeId(link: string) {
+  try {
+    const u = new URL(link.trim());
+    const host = u.hostname.replace(/^(www|m|music)\./, "");
+    let id = "";
+    if (host === "youtu.be") id = u.pathname.slice(1);
+    else if (host === "youtube.com" || host === "youtube-nocookie.com") id = u.searchParams.get("v") ?? u.pathname.match(/^\/(?:shorts|embed|live)\/([^/?]+)/)?.[1] ?? "";
+    return /^[\w-]{11}$/.test(id) ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Adds a YouTube song by link (title from YouTube's public oEmbed). Nothing is downloaded. */
+export async function addYouTube(link: string): Promise<{ tracks?: Track[]; error?: string }> {
+  await requireOwner();
+  const id = youtubeId(link);
+  if (!id) return { error: "That doesn't look like a YouTube link" };
+  let name = "YouTube song";
+  try {
+    const r = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(`https://www.youtube.com/watch?v=${id}`)}`, { signal: AbortSignal.timeout(5000) });
+    if (r.ok) name = String((await r.json()).title ?? name).slice(0, 120);
+    else if (r.status === 401 || r.status === 403) throw new Error("That video can't be played outside YouTube");
+    else if (r.status === 404 || r.status === 400) throw new Error("Couldn't find that video");
+  } catch (e) {
+    if ((e as Error).message.startsWith("That") || (e as Error).message.startsWith("Couldn't")) return { error: (e as Error).message };
+  }
+  await pool.query("insert into studio_track (id, name, pathname, size, duration, youtube_id) values ($1,$2,'',0,null,$3)", [randomUUID(), name, id]);
+  return { tracks: await loadTracks() };
+}
+
 export async function renameTrack(id: string, name: string) {
   await requireOwner();
   await pool.query("update studio_track set name = $2 where id = $1", [id, name.trim().slice(0, 120) || "Untitled"]);
@@ -95,7 +127,7 @@ export async function renameTrack(id: string, name: string) {
 export async function deleteTrack(id: string) {
   await requireOwner();
   const r = await pool.query("delete from studio_track where id = $1 returning pathname", [id]);
-  if (r.rows[0]) await del(r.rows[0].pathname).catch(() => {});
+  if (r.rows[0]?.pathname) await del(r.rows[0].pathname).catch(() => {});
   await pool.query("update studio_edit set track_id = null where track_id = $1", [id]);
   return loadTracks();
 }
@@ -116,10 +148,14 @@ export async function saveEdit(clipId: string, trackId: string | null, settings:
 }
 
 /** Queues a render on the Mac, which has the full quality video. */
-export async function requestExport(clipId: string, withMusic: boolean) {
+export async function requestExport(clipId: string, withMusic: boolean): Promise<{ exports?: Export[]; error?: string }> {
   await requireOwner();
   const e = await loadEdit(clipId);
-  if (withMusic && !e.trackId) throw new Error("Pick a song first");
+  if (withMusic && !e.trackId) return { error: "Pick a song first" };
+  if (withMusic) {
+    const t = (await pool.query("select youtube_id from studio_track where id = $1", [e.trackId])).rows[0];
+    if (t?.youtube_id) return { error: "YouTube songs are just for lining up. Export without music and add the song in TikTok or IG." };
+  }
   await pool.query("insert into studio_export (id, clip_id, with_music, track_id, settings) values ($1,$2,$3,$4,$5)", [
     randomUUID(),
     clipId,
@@ -127,7 +163,7 @@ export async function requestExport(clipId: string, withMusic: boolean) {
     withMusic ? e.trackId : null,
     JSON.stringify(e.settings),
   ]);
-  return loadExports(clipId);
+  return { exports: await loadExports(clipId) };
 }
 
 export async function getExports(clipId: string) {

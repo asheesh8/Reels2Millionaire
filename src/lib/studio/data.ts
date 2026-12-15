@@ -73,7 +73,7 @@ export const media = (pathname: string) => `/api/media?p=${encodeURIComponent(pa
 
 export async function loadTracks(): Promise<Track[]> {
   const r = await pool.query("select * from studio_track order by created_at desc");
-  return r.rows.map((t): Track => ({ id: t.id, name: t.name, src: media(t.pathname), size: t.size, duration: t.duration, createdAt: iso(t.created_at)! }));
+  return r.rows.map((t): Track => ({ id: t.id, name: t.name, src: t.pathname ? media(t.pathname) : "", size: t.size, duration: t.duration, createdAt: iso(t.created_at)!, youtubeId: t.youtube_id ?? null }));
 }
 
 /** Keeps every number sane whatever was saved. */

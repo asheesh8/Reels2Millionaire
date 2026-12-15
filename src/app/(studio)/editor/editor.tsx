@@ -3,7 +3,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { upload } from "@vercel/blob/client";
-import { Check, Download, Loader2, Music, Pause, Play, Plus, Trash2, Upload } from "lucide-react";
+import { Check, Download, Link2, Loader2, Music, Pause, Play, Plus, Trash2, Upload } from "lucide-react";
 import { cn, relative as timeAgo } from "@/lib/utils";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page";
@@ -12,9 +12,11 @@ import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/field";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/components/ui/toast";
-import { addTrack, deleteTrack, getClips, getEditor, getExports, getTracks, requestExport, saveEdit } from "@/lib/studio/actions";
+import { addTrack, addYouTube, deleteTrack, getClips, getEditor, getExports, getTracks, requestExport, saveEdit } from "@/lib/studio/actions";
 import { DEFAULT_MUSIC, type Clip, type Export, type MusicSettings, type Track } from "@/lib/studio/types";
 import { clock, musicSpan, peaks, playMusic } from "./audio";
+import { loadYouTube } from "./yt";
+import { Input } from "@/components/ui/field";
 
 /** Loads a whole private file into memory once. */
 async function fetchAll(src: string, onProgress?: (p: number) => void, signal?: AbortSignal) {
@@ -191,6 +193,7 @@ export function Editor() {
             Drop MP3s here
             <span className="text-xs text-text-faint">Private to you. Only used for previews and exports.</span>
           </button>
+          <YouTubeBox onAdded={(next) => { setTracks(next); if (next[0]) setTrackId(next[0].id); }} />
           {uploading ? (
             <div className="flex flex-col gap-1 text-xs text-text-muted">
               <span className="truncate">Uploading {uploading.name}</span>
@@ -212,6 +215,36 @@ export function Editor() {
   );
 }
 
+function YouTubeBox({ onAdded }: { onAdded: (t: Track[]) => void }) {
+  const toast = useToast();
+  const [link, setLink] = React.useState("");
+  const [busy, setBusy] = React.useState(false);
+  const go = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!link.trim()) return;
+    setBusy(true);
+    try {
+      const r = await addYouTube(link);
+      if (r.error || !r.tracks) throw new Error(r.error ?? "Couldn't add it");
+      onAdded(r.tracks);
+      setLink("");
+      toast.success("Added from YouTube");
+    } catch (err) {
+      toast.error((err as Error).message);
+    }
+    setBusy(false);
+  };
+  return (
+    <form onSubmit={go} className="flex gap-1.5">
+      <div className="relative flex-1">
+        <Link2 className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-text-faint" />
+        <Input value={link} onChange={(e) => setLink(e.target.value)} placeholder="Or paste a YouTube link" className="pl-8" aria-label="YouTube link" />
+      </div>
+      <Button type="submit" size="md" loading={busy}>Add</Button>
+    </form>
+  );
+}
+
 function TrackRow({ t, on, onUse, onDelete }: { t: Track; on: boolean; onUse: () => void; onDelete: () => void }) {
   const [sure, setSure] = React.useState(false);
   React.useEffect(() => {
@@ -223,7 +256,7 @@ function TrackRow({ t, on, onUse, onDelete }: { t: Track; on: boolean; onUse: ()
     <li className={cn("flex items-center gap-2 rounded-md px-2 py-1.5", on ? "bg-accent-subtle" : "hover:bg-surface-hover")}>
       <button type="button" onClick={onUse} className="flex min-w-0 flex-1 items-center gap-2 text-left text-sm">
         <span className={cn("grid size-5 shrink-0 place-items-center rounded-full border", on ? "border-accent bg-accent text-on-accent" : "border-border")}>{on ? <Check className="size-3" /> : null}</span>
-        <span className="min-w-0 flex-1 truncate">{t.name}</span>
+        <span className="min-w-0 flex-1 truncate">{t.youtubeId ? <span className="mr-1 rounded-sm bg-danger px-1 text-[10px] font-semibold text-white">YT</span> : null}{t.name}</span>
         {t.duration ? <span className="font-mono text-[11px] text-text-faint">{clock(t.duration).replace(/\.\d$/, "")}</span> : null}
       </button>
       <button type="button" onClick={() => (sure ? onDelete() : setSure(true))} aria-label={`Delete ${t.name}`} className={cn("shrink-0 rounded-sm p-1 text-xs", sure ? "bg-danger px-2 text-white" : "text-text-faint hover:text-danger")}>
@@ -246,6 +279,12 @@ function Stage({ clip, track, s, setS }: { clip: Clip; track: Track | null; s: M
   const [songState, setSongState] = React.useState<string | null>(null);
   const ctx = React.useRef<AudioContext | null>(null);
   const stop = React.useRef<() => void>(() => {});
+  const yt = track?.youtubeId ?? null;
+  const ytBox = React.useRef<HTMLDivElement>(null);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const ytPlayer = React.useRef<any>(null);
+  const [ytLen, setYtLen] = React.useState(0);
+  const [ytReady, setYtReady] = React.useState(false);
 
   React.useEffect(() => {
     const ac = new AbortController();
@@ -258,7 +297,7 @@ function Stage({ clip, track, s, setS }: { clip: Clip; track: Track | null; s: M
 
   // Load and decode the chosen song.
   React.useEffect(() => {
-    if (!track) { setSong(null); return; }
+    if (!track || track.youtubeId) { setSong(null); setSongState(null); return; }
     if (song?.id === track.id) return;
     const ac = new AbortController();
     setSongState("Loading song 0%");
@@ -271,6 +310,58 @@ function Stage({ clip, track, s, setS }: { clip: Clip; track: Track | null; s: M
   }, [track?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const buf = song && track && song.id === track.id ? song.buf : null;
+
+  // A YouTube song plays through YouTube's own player, kept in step with the video.
+  React.useEffect(() => {
+    if (!yt || !ytBox.current) return;
+    let dead = false;
+    setYtReady(false);
+    setYtLen(0);
+    const host = document.createElement("div");
+    ytBox.current.replaceChildren(host);
+    loadYouTube().then((YT) => {
+      if (dead) return;
+      ytPlayer.current = new YT.Player(host, {
+        videoId: yt,
+        width: "100%",
+        height: "100%",
+        playerVars: { controls: 0, disablekb: 1, playsinline: 1, rel: 0, modestbranding: 1 },
+        events: {
+          onReady: (e: { target: { getDuration: () => number } }) => { if (!dead) { setYtLen(e.target.getDuration() || 0); setYtReady(true); } },
+        },
+      });
+    }).catch(() => {});
+    return () => {
+      dead = true;
+      try { ytPlayer.current?.destroy(); } catch {}
+      ytPlayer.current = null;
+    };
+  }, [yt]);
+
+  React.useEffect(() => {
+    if (!yt || !ytReady) return;
+    const p = ytPlayer.current;
+    const tick = () => {
+      const v = video.current;
+      if (!v || !p?.getPlayerState) return;
+      const len = ytLen || p.getDuration?.() || 3600;
+      const sp = musicSpan(s, v.duration || dur, len);
+      const vt = v.currentTime;
+      const playingNow = p.getPlayerState() === 1;
+      if (!v.paused && sp.ok && vt >= sp.a && vt < sp.b) {
+        let level = s.volume;
+        if (sp.fadeIn > 0 && vt < sp.a + sp.fadeIn) level *= (vt - sp.a) / sp.fadeIn;
+        if (sp.fadeOut > 0 && vt > sp.b - sp.fadeOut) level *= (sp.b - vt) / sp.fadeOut;
+        p.setVolume(Math.round(Math.max(0, Math.min(1, level)) * 100));
+        const want = s.songAt0 + vt;
+        if (!playingNow) { p.seekTo(want, true); p.playVideo(); }
+        else if (Math.abs(p.getCurrentTime() - want) > 0.35) p.seekTo(want, true);
+      } else if (playingNow) p.pauseVideo();
+    };
+    const t = setInterval(tick, 200);
+    tick();
+    return () => clearInterval(t);
+  }, [yt, ytReady, ytLen, s, dur, playing]);
 
   // (Re)start the song whenever playback or the music settings change.
   const restart = React.useCallback(() => {
@@ -319,7 +410,8 @@ function Stage({ clip, track, s, setS }: { clip: Clip; track: Track | null; s: M
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  const span = buf ? musicSpan(s, dur, buf.duration) : null;
+  const songLen = buf ? buf.duration : yt ? ytLen || 3600 : 0;
+  const span = buf || yt ? musicSpan(s, dur, songLen) : null;
   const set = (patch: Partial<MusicSettings>) => setS((x) => ({ ...x, ...patch }));
   const songTimeAtPlayhead = s.songAt0 + t;
 
@@ -353,12 +445,25 @@ function Stage({ clip, track, s, setS }: { clip: Clip; track: Track | null; s: M
             <div className="min-w-0">
               <div className="font-mono text-sm">{clock(t)} <span className="text-text-faint">/ {clock(dur)}</span></div>
               <div className="truncate text-xs text-text-muted">
-                {track ? (songState ?? (span?.ok ? `${track.name} · song at ${clock(Math.max(0, songTimeAtPlayhead))}` : `${track.name} · not overlapping the video`)) : "No song picked. Choose one on the right."}
+                {track ? (songState ?? (yt && !ytReady ? `${track.name} · loading YouTube…` : span?.ok ? `${track.name} · song at ${clock(Math.max(0, songTimeAtPlayhead))}` : `${track.name} · not overlapping the video`)) : "No song picked. Choose one on the right."}
               </div>
             </div>
           </div>
 
-          <Timeline dur={dur} t={t} s={s} set={set} song={buf ? { buf, peaks: song!.peaks } : null} poster={clip.poster} onSeek={seek} />
+          <Timeline dur={dur} t={t} s={s} set={set} song={buf ? { len: buf.duration, peaks: song!.peaks } : yt ? { len: songLen, peaks: null } : null} poster={clip.poster} onSeek={seek} />
+
+          {track && span?.ok ? (
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md bg-accent-subtle px-3 py-2 text-xs text-accent-text">
+              <span>For TikTok / IG: start the song at <b className="font-mono">{clock(s.songAt0 + span.a)}</b></span>
+              <span className="text-text-muted">· it comes in at {clock(span.a)} of the video{span.b < dur - 0.05 ? ` and stops at ${clock(span.b)}` : ""}</span>
+            </div>
+          ) : null}
+          {yt ? (
+            <div className="flex items-center gap-3 text-xs text-text-muted">
+              <div ref={ytBox} className="aspect-video w-40 shrink-0 overflow-hidden rounded-md bg-black" />
+              <span>Playing from YouTube for lining up only. Nothing is downloaded, so export without music and add this song in the app when you post. If you hear nothing on the first play, tap the YouTube box once.</span>
+            </div>
+          ) : null}
 
           {track ? (
             <div className="grid gap-3 text-sm sm:grid-cols-2">
@@ -413,7 +518,7 @@ function Slider({ label, value, min, max, step, show, onChange }: { label: strin
  * Two lanes: the video, and the song under it. Drag the song to slide it,
  * drag the edge handles to choose where music starts and stops, click to seek.
  */
-function Timeline({ dur, t, s, set, song, poster, onSeek }: { dur: number; t: number; s: MusicSettings; set: (p: Partial<MusicSettings>) => void; song: { buf: AudioBuffer; peaks: Float32Array } | null; poster: string | null; onSeek: (t: number) => void }) {
+function Timeline({ dur, t, s, set, song, poster, onSeek }: { dur: number; t: number; s: MusicSettings; set: (p: Partial<MusicSettings>) => void; song: { len: number; peaks: Float32Array | null } | null; poster: string | null; onSeek: (t: number) => void }) {
   const box = React.useRef<HTMLDivElement>(null);
   const canvas = React.useRef<HTMLCanvasElement>(null);
   const [w, setW] = React.useState(600);
@@ -427,7 +532,7 @@ function Timeline({ dur, t, s, set, song, poster, onSeek }: { dur: number; t: nu
   const len = Math.max(dur, 0.1);
   const pps = w / len;
   const x = (vt: number) => vt * pps;
-  const span = song ? musicSpan(s, len, song.buf.duration) : null;
+  const span = song ? musicSpan(s, len, song.len) : null;
 
   // Draw the waveform where the song sits.
   React.useEffect(() => {
@@ -444,13 +549,14 @@ function Timeline({ dur, t, s, set, song, poster, onSeek }: { dur: number; t: nu
     const css = getComputedStyle(c);
     const on = css.getPropertyValue("--accent-9").trim() || "#6366f1";
     const off = css.getPropertyValue("--neutral-8").trim() || "#999";
-    const n = song.peaks.length;
-    const secPer = song.buf.duration / n;
+    const n = song.peaks?.length ?? 1;
+    const secPer = song.len / n;
     for (let px = 0; px < w; px++) {
       const vt = px / pps;
       const st = s.songAt0 + vt;
-      if (st < 0 || st >= song.buf.duration) continue;
-      const p = song.peaks[Math.min(n - 1, Math.floor(st / secPer))];
+      if (st < 0 || st >= song.len) continue;
+      // No waveform for YouTube songs: a steady band with a tick every second of the song.
+      const p = song.peaks ? song.peaks[Math.min(n - 1, Math.floor(st / secPer))] : (Math.floor(st) !== Math.floor(st + 1 / pps) ? 0.25 : 0.55);
       const inside = vt >= span.a && vt <= span.b;
       let level = 1;
       if (inside && span.fadeIn > 0 && vt < span.a + span.fadeIn) level = (vt - span.a) / span.fadeIn;
@@ -534,7 +640,9 @@ function ExportCard({ clip, track, exports, onQueued }: { clip: Clip; track: Tra
   const go = async (withMusic: boolean) => {
     setBusy(withMusic);
     try {
-      onQueued(await requestExport(clip.id, withMusic));
+      const r = await requestExport(clip.id, withMusic);
+      if (r.error || !r.exports) throw new Error(r.error ?? "Couldn't start the export");
+      onQueued(r.exports);
       toast.success("Sent to your Mac to render");
     } catch (e) {
       toast.error((e as Error).message);
@@ -550,7 +658,7 @@ function ExportCard({ clip, track, exports, onQueued }: { clip: Clip; track: Tra
           <p className="text-xs text-text-muted">Your Mac renders it at full quality and saves it in the job&apos;s exports folder.</p>
         </div>
         <div className="flex gap-2">
-          <Button variant="primary" onClick={() => go(true)} disabled={!track} loading={busy === true}><Music className="size-3.5" /> With music</Button>
+          <Button variant="primary" onClick={() => go(true)} disabled={!track || !!track.youtubeId} title={track?.youtubeId ? "YouTube songs are only for lining up" : undefined} loading={busy === true}><Music className="size-3.5" /> With music</Button>
           <Button onClick={() => go(false)} loading={busy === false}>Without music</Button>
         </div>
       </div>

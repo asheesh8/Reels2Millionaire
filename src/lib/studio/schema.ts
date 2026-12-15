@@ -77,6 +77,7 @@ create table if not exists studio_track (
   duration real,
   created_at timestamptz not null default now()
 );
+alter table studio_track add column if not exists youtube_id text;
 create table if not exists studio_edit (
   clip_id text primary key,
   track_id text,
