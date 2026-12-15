@@ -252,7 +252,7 @@ def run_codex(msg, cfg):
             "Ashish sent you this message from the studio dashboard. Do what he asks in the studio-team folder, "
             "following room/README.md. Then answer him in plain, short words.\n\n" + msg["body"]
         )
-        cmd = [cfg.get("CODEX_BIN", "codex"), "exec", "--skip-git-repo-check", "--cd", TEAM, "--output-last-message", out, prompt]
+        cmd = [cfg.get("CODEX_BIN", "codex"), "exec", "--full-auto", "--skip-git-repo-check", "--cd", TEAM, "--output-last-message", out, prompt]
         log(f"codex start {msg['id']}")
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=60 * 60)
         reply = ""
