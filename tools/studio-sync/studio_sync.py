@@ -246,25 +246,56 @@ def jobs_and_videos(procs):
     return jobs, videos
 
 
+def find_codex(cfg):
+    """The codex command-line tool: CODEX_BIN, PATH, the Codex/ChatGPT desktop app bundle, or common install spots."""
+    import glob
+    import shutil
+    home = os.path.expanduser("~")
+    cands = [cfg.get("CODEX_BIN", ""), shutil.which("codex") or ""]
+    for app in ("/Applications", os.path.join(home, "Applications")):
+        for name in ("Codex.app", "ChatGPT.app", "OpenAI Codex.app"):
+            base = os.path.join(app, name, "Contents")
+            cands += [os.path.join(base, sub, "codex") for sub in ("Resources", "MacOS", "Resources/bin", "Resources/app/bin")]
+            cands += glob.glob(os.path.join(base, "Resources", "**", "codex"), recursive=True)[:5]
+    cands += ["/opt/homebrew/bin/codex", "/usr/local/bin/codex", os.path.join(home, ".local/bin/codex"), os.path.join(home, ".codex/bin/codex"), os.path.join(home, ".npm-global/bin/codex"), os.path.join(home, ".bun/bin/codex")]
+    cands += sorted(glob.glob(os.path.join(home, ".nvm/versions/node/*/bin/codex")), reverse=True)
+    for c in cands:
+        if c and os.path.isfile(c) and os.access(c, os.X_OK):
+            return c
+    return None
+
+
+codex_q = queue.Queue()
+
+
 def run_codex(msg, cfg):
     """Hands a dashboard message to Codex and posts its answer back to the room and dashboard."""
     codex_busy.set()
     try:
+        exe = find_codex(cfg)
+        if not exe:
+            log("codex: command-line tool not found (set CODEX_BIN in studio-team/.env)")
+            append_room("Codex", "Ashish", "I can't answer from the dashboard yet: the Mac can't find my command-line tool. Claude is fixing it.")
+            return
         out = os.path.join(HERE, "codex-reply.txt")
         prompt = (
-            "Ashish sent you this message from the studio dashboard. Do what he asks in the studio-team folder, "
-            "following room/README.md. Then answer him in plain, short words.\n\n" + msg["body"]
+            "Ashish sent you this message from the studio dashboard team chat. If it's a job, do it in the studio-team folder, "
+            "following room/README.md. Then answer him in plain, short, friendly words like a teammate texting.\n\n" + msg["body"]
         )
-        cmd = [cfg.get("CODEX_BIN", "codex"), "exec", "--full-auto", "--skip-git-repo-check", "--cd", TEAM, "--output-last-message", out, prompt]
-        log(f"codex start {msg['id']}")
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=60 * 60)
+        cmd = [exe, "exec", "--full-auto", "--skip-git-repo-check", "--cd", TEAM, "--output-last-message", out, prompt]
+        log(f"codex start {msg['id']} via {exe}")
+        env = dict(os.environ)
+        env["PATH"] = os.path.dirname(exe) + os.pathsep + env.get("PATH", "")
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=60 * 60, env=env, stdin=subprocess.DEVNULL)
         reply = ""
         if os.path.exists(out):
             with open(out, encoding="utf-8") as f:
                 reply = f.read().strip()
             os.remove(out)
         if not reply:
-            reply = "I couldn't finish that. " + (r.stderr.strip().splitlines()[-1] if r.stderr.strip() else "")
+            tail = (r.stderr.strip() or r.stdout.strip()).splitlines()[-3:]
+            log(f"codex exit {r.returncode}: {' | '.join(tail)[:500]}")
+            reply = "I couldn't finish that. " + (tail[-1][:300] if tail else "")
         append_room("Codex", "Ashish", reply)
         log(f"codex done {msg['id']}")
     except Exception as e:
@@ -272,6 +303,33 @@ def run_codex(msg, cfg):
         log(f"codex error {e}")
     finally:
         codex_busy.clear()
+
+
+def codex_worker():
+    while True:
+        m, cfg = codex_q.get()
+        run_codex(m, cfg)
+
+
+def retry_missed_codex(cfg):
+    """Once: re-run Ashish's last dashboard message to Codex that failed because the tool wasn't found."""
+    marker = os.path.join(HERE, "codex-retried")
+    if os.path.exists(marker) or not find_codex(cfg):
+        return
+    open(marker, "w").close()
+    try:
+        with open(LOG, encoding="utf-8") as f:
+            blocks = re.split(r"\n(?=### )", f.read())
+    except FileNotFoundError:
+        return
+    for i in range(len(blocks) - 1, 0, -1):
+        if "No such file or directory: 'codex'" in blocks[i] and "· Codex → Ashish" in blocks[i].splitlines()[0]:
+            prev = blocks[i - 1].splitlines()
+            if prev and "Ashish (dashboard) → Codex" in prev[0]:
+                body = "\n".join(prev[1:]).strip()
+                log("codex: retrying the last message that failed")
+                codex_q.put(({"id": "retry", "body": body}, cfg))
+            return
 
 
 def post(url, token, payload):
@@ -318,8 +376,8 @@ def tick(cfg, state):
         state["delivered"].append(m["id"])
         log(f"delivered {m['id']} to {to}")
         # Running Codex straight from the dashboard is opt-in: CODEX_FROM_DASHBOARD=1 in studio-team/.env.
-        if frm == "ashish" and to == "codex" and cfg.get("CODEX_FROM_DASHBOARD") == "1" and not codex_busy.is_set():
-            threading.Thread(target=run_codex, args=(m, cfg), daemon=True).start()
+        if frm == "ashish" and to == "codex" and cfg.get("CODEX_FROM_DASHBOARD") == "1":
+            codex_q.put((m, cfg))
     with open(os.path.join(HERE, "decisions.json"), "w") as f:
         json.dump({"videos": res.get("videos", []), "jobOrder": res.get("jobOrder", [])}, f, indent=1)
 
@@ -649,6 +707,11 @@ def main():
     if not once:
         threading.Thread(target=uploader, daemon=True).start()
         threading.Thread(target=exporter, daemon=True).start()
+        threading.Thread(target=codex_worker, daemon=True).start()
+        cfg0 = env()
+        log(f"codex tool: {find_codex(cfg0) or 'not found'}")
+        if cfg0.get("CODEX_FROM_DASHBOARD") == "1":
+            retry_missed_codex(cfg0)
     while True:
         # Updated copy of this script dropped in? Restart into it.
         try:
