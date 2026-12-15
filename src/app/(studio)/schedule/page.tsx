@@ -60,6 +60,7 @@ export default function Schedule() {
                   <div className="tnum text-xs text-text-faint">{format(d, "MMM d")}</div>
                 </div>
               ))}
+              {state.channels.length === 0 ? <p className="col-span-8 rounded-md border border-dashed border-border px-3 py-6 text-center text-sm text-text-muted">No channels yet. Each channel gets its own row here.</p> : null}
               {state.channels.map((c) => (
                 <React.Fragment key={c.id}>
                   <div className="flex items-center gap-2.5 py-2">

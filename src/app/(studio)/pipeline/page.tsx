@@ -35,6 +35,7 @@ export default function Pipeline() {
             <ol className="mt-2 grid min-w-[900px] gap-2">
               {state.jobs.map((j, i) => <Row key={j.id} job={j} index={i} />)}
             </ol>
+            {state.jobs.length === 0 ? <p className="mt-4 min-w-[900px] rounded-md border border-dashed border-border px-3 py-6 text-center text-sm text-text-muted">Nothing queued for tonight yet.</p> : null}
           </SortableContext>
         </DndContext>
       </Card>

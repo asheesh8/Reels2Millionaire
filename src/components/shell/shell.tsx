@@ -2,7 +2,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, CalendarDays, Clapperboard, Home, Inbox, KeyRound, LogOut, MoreHorizontal, RotateCcw, Search, Workflow, X } from "lucide-react";
+import { BarChart3, CalendarDays, Clapperboard, Home, Inbox, KeyRound, LogOut, MoreHorizontal, Search, Workflow, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
@@ -21,7 +21,7 @@ const NAV: NavItem[] = [
 
 export function Shell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
-  const { state, dispatch } = useStudio();
+  const { state } = useStudio();
   const [more, setMore] = React.useState(false);
   const inReview = state.videos.filter((v) => v.status === "review").length;
   const active = (href: string) => (href === "/" ? path === "/" : path.startsWith(href));
@@ -59,9 +59,6 @@ export function Shell({ children }: { children: React.ReactNode }) {
           {NAV.map(link)}
           <div className="mt-auto px-2.5 pb-1 pt-6 font-mono text-[10px] uppercase tracking-[0.1em] text-text-faint">Studio</div>
           <ThemeToggle row />
-          <button onClick={() => dispatch({ type: "reset" })} className="flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-sm text-text-muted transition-colors hover:bg-surface-hover hover:text-text">
-            <RotateCcw className="size-4" strokeWidth={1.75} /> Reset sample data
-          </button>
           <AccountLinks />
         </nav>
         <div className="p-3 pt-0">
@@ -69,7 +66,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <Avatar name="Ashish" size={30} />
             <div className="min-w-0 flex-1">
               <div className="truncate text-sm font-medium leading-tight">Ashish</div>
-              <div className="truncate text-[11px] text-text-faint">Owner · {state.channels.length} channels</div>
+              <div className="truncate text-[11px] text-text-faint">Owner · {state.channels.length ? `${state.channels.length} channel${state.channels.length > 1 ? "s" : ""}` : "no channels yet"}</div>
             </div>
           </div>
           <div className="px-1 pt-2.5 text-[11px] text-text-faint">Built on the Arkitech design system</div>
@@ -92,8 +89,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
               <Search className="size-4" /> Search videos, channels, stories…
             </div>
           </div>
-          <span className="ml-auto hidden items-center gap-1.5 rounded-full bg-success-subtle px-2.5 py-1 text-xs font-medium text-success sm:inline-flex md:ml-0">
-            <span className="size-1.5 rounded-full bg-success" /> Mac worker · next run 12:00 AM
+          <span className="ml-auto hidden items-center gap-1.5 rounded-full bg-control px-2.5 py-1 text-xs font-medium text-text-muted sm:inline-flex md:ml-0">
+            <span className="size-1.5 rounded-full bg-text-faint" /> Mac worker · not connected
           </span>
           <ThemeToggle className="hidden md:block" />
         </header>

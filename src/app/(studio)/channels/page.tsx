@@ -4,6 +4,7 @@ import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Empty } from "@/components/ui/empty";
 import { ChannelMark } from "@/components/studio/bits";
 import { useStudio } from "@/lib/studio/store";
 import { PLATFORMS, type AccountState } from "@/lib/studio/types";
@@ -19,6 +20,9 @@ export default function Channels() {
   return (
     <>
       <PageHeader title="Channels" description="Every brand on every platform. Connect once with the platform's own sign-in; posting uses the official APIs only." />
+      {state.channels.length === 0 ? (
+        <Card><Empty art="folder" title="No channels yet" body="Your channels and their TikTok, YouTube, Instagram and Facebook accounts will show up here." /></Card>
+      ) : null}
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {state.channels.map((c) => (
           <Card key={c.id} className="flex flex-col gap-1 px-5 py-4">

@@ -1,19 +1,17 @@
 "use client";
 import * as React from "react";
 import Link from "next/link";
-import { format, subDays } from "date-fns";
+import { format } from "date-fns";
 import { ArrowRight, LayoutGrid, RotateCcw } from "lucide-react";
 import { DndContext, closestCenter, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, rectSortingStrategy, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { cn } from "@/lib/utils";
 import { Card } from "@/components/ui/card";
-import { Stat } from "@/components/ui/stat";
-import { GlowArea, Donut } from "@/components/ui/charts";
 import { buttonClass } from "@/components/ui/button";
+import { Empty } from "@/components/ui/empty";
 import { ChannelMark, DragHandle, Mono, useDragSensors } from "@/components/studio/bits";
 import { useStudio } from "@/lib/studio/store";
-import { SAMPLE_KPIS, SAMPLE_SOURCES, SAMPLE_VIEWS } from "@/lib/studio/sample";
 import { STAGES, type WidgetKey } from "@/lib/studio/types";
 
 const SPAN: Record<WidgetKey, string> = {
@@ -49,9 +47,9 @@ export default function Overview() {
     <>
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <Mono>{format(new Date(), "EEEE, MMMM d")} · sample numbers</Mono>
+          <Mono>{format(new Date(), "EEEE, MMMM d")}</Mono>
           <h1 className="glow-text mt-1.5 font-serif text-[40px] leading-[1.05] sm:text-display">{greet}, Ashish.</h1>
-          <p className="mt-1.5 text-md text-text-muted">{review.length ? `${review.length} video${review.length > 1 ? "s" : ""} waiting on you. About ${review.length * 2} minutes.` : "Nothing waiting on you. The Mac takes it from here."}</p>
+          <p className="mt-1.5 text-md text-text-muted">{review.length ? `${review.length} video${review.length > 1 ? "s" : ""} waiting on you. About ${review.length * 2} minutes.` : state.channels.length ? "Nothing waiting on you. The Mac takes it from here." : "Fresh start. Connect your first channel to get going."}</p>
         </div>
         <div className="flex gap-2">
           <button onClick={() => dispatch({ type: "resetLayout" })} className={buttonClass("ghost", "lg")} title="Put the widgets back in their first order">
@@ -128,20 +126,23 @@ function WidgetBody({ id }: { id: WidgetKey }) {
   if (id === "kpis") {
     return (
       <div className="grid grid-cols-2 gap-3 pr-0 lg:grid-cols-4">
-        {SAMPLE_KPIS.map((k) => (
-          <Stat key={k.label} label={k.label} value={k.display ?? k.value} spark={k.spark} trend={k.trend === null ? null : { value: k.trend }} hint={k.trend === null ? "no weak video posted" : "vs last period"} />
+        {["Views · 7 days", "Followers", "Est. payout", "Posting streak"].map((label) => (
+          <Card key={label} className="flex flex-col gap-1 px-4 py-3.5">
+            <Mono>{label}</Mono>
+            <div className="font-mono text-2xl text-text-faint">—</div>
+            <div className="text-xs text-text-faint">No data yet</div>
+          </Card>
         ))}
       </div>
     );
   }
 
   if (id === "momentum") {
-    const labels = SAMPLE_VIEWS.map((_, i) => format(subDays(new Date(), SAMPLE_VIEWS.length - 1 - i), "MMM d"));
     return (
       <Card className="h-full px-5 py-4">
         <div className="pr-8 text-sm font-semibold">Views momentum</div>
         <div className="mb-2 text-xs text-text-muted">All channels, all platforms, last 30 days</div>
-        <GlowArea series={[{ name: "Views", color: "var(--accent-9)", values: SAMPLE_VIEWS }]} labels={labels} height={220} />
+        <Empty className="h-[220px] py-6" title="No views yet" body="This fills in once your accounts are connected." />
       </Card>
     );
   }
@@ -150,7 +151,7 @@ function WidgetBody({ id }: { id: WidgetKey }) {
     return (
       <Card className="h-full px-5 py-4">
         <div className="mb-4 pr-8 text-sm font-semibold">Where views come from</div>
-        <Donut parts={SAMPLE_SOURCES} label="K views" size={150} />
+        <Empty className="py-6" title="Nothing yet" />
       </Card>
     );
   }
@@ -159,6 +160,7 @@ function WidgetBody({ id }: { id: WidgetKey }) {
     return (
       <Card className="h-full px-5 py-4">
         <div className="mb-3 pr-8 text-sm font-semibold">Tonight on your Mac</div>
+        {state.jobs.length === 0 ? <p className="text-sm text-text-muted">Nothing queued for tonight.</p> : null}
         <ul className="grid gap-2.5">
           {state.jobs.map((j) => {
             const done = j.stages.filter((s) => s === "done").length;

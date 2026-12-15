@@ -1,12 +1,12 @@
 "use client";
 import * as React from "react";
 import { arrayMove } from "@dnd-kit/sortable";
-import { sampleState } from "./sample";
+import { emptyState } from "./initial";
 import type { StudioState, WidgetKey } from "./types";
 
 /**
- * One client store for the whole studio. It starts from sample data and keeps
- * your changes (approvals, schedule moves, layout) in this browser.
+ * One client store for the whole studio. It starts empty and keeps your
+ * changes (approvals, schedule moves, layout) in this browser.
  * Later this is swapped for the real backend without the screens changing.
  */
 type Action =
@@ -17,11 +17,11 @@ type Action =
   | { type: "place"; id: string; slot: string | null }
   | { type: "moveJob"; from: string; to: string }
   | { type: "moveWidget"; from: WidgetKey; to: WidgetKey }
-  | { type: "resetLayout" }
-  | { type: "reset" };
+  | { type: "resetLayout" };
 
-const KEY = "studio:v1";
-const DEFAULT_WIDGETS = sampleState().widgets;
+// v1 held the old sample data; bumping the key drops it.
+const KEY = "studio:v2";
+const DEFAULT_WIDGETS = emptyState().widgets;
 
 function reducer(s: StudioState, a: Action): StudioState {
   switch (a.type) {
@@ -59,8 +59,6 @@ function reducer(s: StudioState, a: Action): StudioState {
     }
     case "resetLayout":
       return { ...s, widgets: DEFAULT_WIDGETS };
-    case "reset":
-      return sampleState();
   }
 }
 
@@ -68,15 +66,16 @@ type Ctx = { state: StudioState; dispatch: React.Dispatch<Action> };
 const StudioCtx = React.createContext<Ctx | null>(null);
 
 export function StudioProvider({ children }: { children: React.ReactNode }) {
-  const [state, dispatch] = React.useReducer(reducer, undefined, () => sampleState());
+  const [state, dispatch] = React.useReducer(reducer, undefined, () => emptyState());
   const loaded = React.useRef(false);
 
   React.useEffect(() => {
     try {
+      localStorage.removeItem("studio:v1");
       const raw = localStorage.getItem(KEY);
       if (raw) dispatch({ type: "load", state: JSON.parse(raw) as StudioState });
     } catch {
-      /* a bad save just means we start from the sample */
+      /* a bad save just means we start empty */
     }
     loaded.current = true;
   }, []);
