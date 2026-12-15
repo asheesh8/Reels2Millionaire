@@ -225,6 +225,8 @@ def jobs_and_videos(procs):
                         shots.add(m.group(1))
         animated = len(shots)
         final = next((os.path.join(jd, f) for f in (f"{name}.mp4", "final.mp4") if os.path.exists(os.path.join(jd, f))), None)
+        if final and not os.path.exists(os.path.join(jd, "FINAL")):
+            final = None  # a draft cut isn't a video for review until the team marks it FINAL
         rendering = "remotion" in procs and name in procs
         st = [
             "done" if text else "waiting",
@@ -353,6 +355,10 @@ def renders():
     return found
 
 
+def is_final(job):
+    return os.path.exists(os.path.join(JOBS, job, "FINAL"))
+
+
 def describe(job, rel):
     """kind, source, shot, label for a file like full-video-01/clips/a/shot02_4k.mp4."""
     parts = rel.split("/")
@@ -360,7 +366,10 @@ def describe(job, rel):
     folders = [p.lower() for p in parts[1:-1]]
     low = rel.lower()
     if name in (job, "final") and len(parts) == 2:
-        return "video", "edit", None, "Full video"
+        # Only a cut the team has signed off (an empty FINAL file in the job folder) is the full video.
+        if is_final(job):
+            return "video", "edit", None, "Full video"
+        return "clip", "edit", None, "Draft cut"
     if "veo" in folders or "_veo" in low:
         source = "veo"
     elif "kaggle" in low or any(f in ("a", "b", "c", "d") for f in folders):
@@ -440,6 +449,8 @@ def upload_new(cfg, up):
         except FileNotFoundError:
             continue
         sig = f"{stat.st_size}:{int(stat.st_mtime)}"
+        if rel.count("/") == 1:  # the job's own cut: re-send when it's marked FINAL
+            sig += ":final" if is_final(job) else ":draft"
         if up["files"].get(rel) == sig or time.time() - stat.st_mtime < 20:  # done, or still being written
             continue
         digest = file_hash(full)

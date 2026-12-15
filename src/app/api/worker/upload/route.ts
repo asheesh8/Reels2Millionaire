@@ -50,6 +50,9 @@ export async function POST(req: Request) {
   );
   if (kind === "video") {
     await pool.query("update studio_video set file_url = $2, updated_at = now() where id = $1", [job, `/api/media?p=${encodeURIComponent(blob.pathname)}`]);
+  } else if (id === `${job}/${job}.mp4` || id === `${job}/final.mp4`) {
+    // The job's cut was sent as a draft: take it back out of the review queue.
+    await pool.query("update studio_video set file_url = null, updated_at = now() where id = $1 and file_url = $2", [job, `/api/media?p=${encodeURIComponent(blob.pathname)}`]);
   }
   return NextResponse.json({ ok: true });
 }

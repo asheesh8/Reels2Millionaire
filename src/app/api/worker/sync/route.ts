@@ -71,6 +71,11 @@ export async function POST(req: Request) {
       }
       if (body.jobsComplete) await client.query("delete from studio_job where not (id = any($1))", [ids]);
     }
+    if (body.jobsComplete && body.videos) {
+      // A cut the team pulled back (no longer marked FINAL) leaves the queue, unless Ashish already acted on it.
+      const keep = body.videos.map((v) => str(v.id, 80)).filter(Boolean);
+      await client.query("delete from studio_video where status = 'review' and slot is null and not (id = any($1))", [keep]);
+    }
     for (const v of (body.videos ?? []).slice(0, 50)) {
       const id = str(v.id, 80);
       if (!id) continue;
