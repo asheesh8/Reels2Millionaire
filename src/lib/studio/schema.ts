@@ -1,0 +1,51 @@
+/** Studio tables in the owner's Neon database. Safe to run on every cold start. */
+export const STUDIO_SCHEMA = `
+create table if not exists studio_agent (
+  id text primary key,
+  name text not null,
+  role text not null default '',
+  status text not null default 'idle',
+  detail text not null default '',
+  last_seen timestamptz,
+  sort int not null default 0
+);
+create table if not exists studio_message (
+  id text primary key,
+  ts timestamptz not null default now(),
+  sender text not null,
+  recipient text not null default 'team',
+  body text not null,
+  source text not null default 'room',
+  delivered boolean not null default true
+);
+create index if not exists studio_message_ts on studio_message (ts);
+create table if not exists studio_channel (
+  id text primary key,
+  data jsonb not null,
+  sort int not null default 0
+);
+create table if not exists studio_job (
+  id text primary key,
+  title text not null,
+  channel_id text not null default 'studio',
+  stages jsonb not null,
+  note text,
+  sort int not null default 0,
+  updated_at timestamptz not null default now()
+);
+create table if not exists studio_video (
+  id text primary key,
+  channel_id text not null default 'studio',
+  title text not null,
+  episode text not null default '',
+  length text not null default '',
+  caption text not null default '',
+  hashtags jsonb not null default '[]',
+  platforms jsonb not null default '["tiktok","youtube"]',
+  status text not null default 'review',
+  slot text,
+  ready_at text not null default '',
+  file_url text,
+  updated_at timestamptz not null default now()
+);
+`;

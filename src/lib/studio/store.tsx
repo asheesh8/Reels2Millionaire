@@ -2,15 +2,16 @@
 import * as React from "react";
 import { arrayMove } from "@dnd-kit/sortable";
 import { emptyState } from "./initial";
-import type { StudioState, WidgetKey } from "./types";
+import { getStudio, saveJobOrder, saveVideos } from "./actions";
+import { STUDIO_CHANNEL, type StudioState, type WidgetKey } from "./types";
 
 /**
- * One client store for the whole studio. It starts empty and keeps your
- * changes (approvals, schedule moves, layout) in this browser.
- * Later this is swapped for the real backend without the screens changing.
+ * One client store for the whole studio. Channels, videos and jobs come from
+ * your Neon database (the Mac fills it in); your decisions are saved back there.
+ * Only the dashboard layout stays in this browser.
  */
 type Action =
-  | { type: "load"; state: StudioState }
+  | { type: "load"; state: Partial<StudioState> }
   | { type: "approve"; id: string }
   | { type: "redo"; id: string }
   | { type: "undo"; id: string }
@@ -19,14 +20,13 @@ type Action =
   | { type: "moveWidget"; from: WidgetKey; to: WidgetKey }
   | { type: "resetLayout" };
 
-// v1 held the old sample data; bumping the key drops it.
-const KEY = "studio:v2";
+const LAYOUT_KEY = "studio:layout";
 const DEFAULT_WIDGETS = emptyState().widgets;
 
 function reducer(s: StudioState, a: Action): StudioState {
   switch (a.type) {
     case "load":
-      return a.state;
+      return { ...s, ...a.state };
     case "approve":
       return { ...s, videos: s.videos.map((v) => (v.id === a.id ? { ...v, status: "approved" } : v)) };
     case "redo":
@@ -62,29 +62,66 @@ function reducer(s: StudioState, a: Action): StudioState {
   }
 }
 
-type Ctx = { state: StudioState; dispatch: React.Dispatch<Action> };
+/** Saves whatever a user action changed (video decisions, tonight's order). */
+function persist(before: StudioState, after: StudioState) {
+  const changed = after.videos
+    .filter((v) => {
+      const b = before.videos.find((x) => x.id === v.id);
+      return b && (b.status !== v.status || b.slot !== v.slot);
+    })
+    .map((v) => ({ id: v.id, status: v.status, slot: v.slot }));
+  if (changed.length) void saveVideos(changed).catch(() => {});
+  const order = after.jobs.map((j) => j.id);
+  if (order.join() !== before.jobs.map((j) => j.id).join()) void saveJobOrder(order).catch(() => {});
+}
+
+type Ctx = { state: StudioState; dispatch: (a: Action) => void; loaded: boolean };
 const StudioCtx = React.createContext<Ctx | null>(null);
 
 export function StudioProvider({ children }: { children: React.ReactNode }) {
-  const [state, dispatch] = React.useReducer(reducer, undefined, () => emptyState());
-  const loaded = React.useRef(false);
+  const [state, rawDispatch] = React.useReducer(reducer, undefined, () => emptyState());
+  const [loaded, setLoaded] = React.useState(false);
+  const ref = React.useRef(state);
+  ref.current = state;
+
+  const dispatch = React.useCallback((a: Action) => {
+    if (a.type !== "load" && a.type !== "moveWidget" && a.type !== "resetLayout") persist(ref.current, reducer(ref.current, a));
+    rawDispatch(a);
+  }, []);
 
   React.useEffect(() => {
     try {
       localStorage.removeItem("studio:v1");
-      const raw = localStorage.getItem(KEY);
-      if (raw) dispatch({ type: "load", state: JSON.parse(raw) as StudioState });
+      localStorage.removeItem("studio:v2");
+      const raw = localStorage.getItem(LAYOUT_KEY);
+      if (raw) {
+        const widgets = (JSON.parse(raw) as WidgetKey[]).filter((w) => DEFAULT_WIDGETS.includes(w));
+        if (widgets.length === DEFAULT_WIDGETS.length) rawDispatch({ type: "load", state: { widgets } });
+      }
     } catch {
-      /* a bad save just means we start empty */
+      /* default layout */
     }
-    loaded.current = true;
+    let stop = false;
+    const pull = () =>
+      getStudio()
+        .then((d) => {
+          if (!stop) rawDispatch({ type: "load", state: d });
+        })
+        .catch(() => {})
+        .finally(() => !stop && setLoaded(true));
+    pull();
+    const t = setInterval(() => document.visibilityState === "visible" && pull(), 15000);
+    return () => {
+      stop = true;
+      clearInterval(t);
+    };
   }, []);
 
   React.useEffect(() => {
-    if (loaded.current) localStorage.setItem(KEY, JSON.stringify(state));
-  }, [state]);
+    localStorage.setItem(LAYOUT_KEY, JSON.stringify(state.widgets));
+  }, [state.widgets]);
 
-  return <StudioCtx.Provider value={{ state, dispatch }}>{children}</StudioCtx.Provider>;
+  return <StudioCtx.Provider value={{ state, dispatch, loaded }}>{children}</StudioCtx.Provider>;
 }
 
 export function useStudio() {
@@ -93,7 +130,12 @@ export function useStudio() {
   return c;
 }
 
-export function useChannel(id: string) {
+/** A video's or job's channel, or the plain "Studio" mark when it has none yet. */
+export function useChannelOf() {
   const { state } = useStudio();
-  return state.channels.find((c) => c.id === id)!;
+  return React.useCallback((id: string) => state.channels.find((c) => c.id === id) ?? STUDIO_CHANNEL, [state.channels]);
+}
+
+export function useChannel(id: string) {
+  return useChannelOf()(id);
 }

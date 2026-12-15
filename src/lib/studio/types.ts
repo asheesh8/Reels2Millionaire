@@ -21,7 +21,7 @@ export type Channel = {
   accounts: Record<Platform, AccountState>;
 };
 
-export type VideoStatus = "review" | "approved" | "redo" | "posted";
+export type VideoStatus = "review" | "approved" | "redo" | "posted" | "gone";
 
 export type Video = {
   id: string;
@@ -40,6 +40,8 @@ export type Video = {
   /** Two colours for the placeholder thumbnail until real frames exist. */
   tint: [string, string];
   readyAt: string;
+  /** Where the finished file can be watched, once uploaded. */
+  fileUrl?: string;
 };
 
 export type StageState = "done" | "running" | "waiting" | "flag";
@@ -60,4 +62,39 @@ export type StudioState = {
   videos: Video[];
   jobs: Job[];
   widgets: WidgetKey[];
+  /** The Mac worker's last check-in, if it has ever checked in. */
+  worker?: { lastSeen: string | null; detail: string } | null;
+};
+
+export type AgentStatus = "working" | "idle" | "waiting" | "offline" | "error";
+
+export type Agent = {
+  id: string;
+  name: string;
+  role: string;
+  status: AgentStatus;
+  /** What it is doing right now, in plain words. */
+  detail: string;
+  lastSeen: string | null;
+};
+
+export type RoomMessage = {
+  id: string;
+  ts: string;
+  from: string;
+  to: string;
+  body: string;
+  /** "room" = from log.md on the Mac, "dashboard" = typed here. */
+  source: string;
+  delivered: boolean;
+};
+
+/** Fallback for videos and jobs that don't belong to a channel yet. */
+export const STUDIO_CHANNEL: Channel = {
+  id: "studio",
+  name: "Studio",
+  sub: "No channel yet",
+  color: "oklch(0.6 0.16 275)",
+  time: "",
+  accounts: { tiktok: "off", youtube: "off", instagram: "off", facebook: "off" },
 };

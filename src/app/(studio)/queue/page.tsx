@@ -9,7 +9,7 @@ import { Empty } from "@/components/ui/empty";
 import { PageHeader } from "@/components/ui/page";
 import { useToast } from "@/components/ui/toast";
 import { ChannelMark, Mono, VideoThumb } from "@/components/studio/bits";
-import { useStudio } from "@/lib/studio/store";
+import { useStudio, useChannelOf } from "@/lib/studio/store";
 import { PLATFORMS, type Video } from "@/lib/studio/types";
 
 export default function Queue() {
@@ -24,7 +24,7 @@ export default function Queue() {
           {review.map((v) => <QueueCard key={v.id} video={v} />)}
         </div>
       ) : (
-        <Card><Empty title="You're all caught up" body="New videos land here after tonight's run on your Mac." /></Card>
+        <Card><Empty title="You're all caught up" body="Finished videos from your Mac land here." /></Card>
       )}
       {decided.length ? (
         <section className="mt-8">
@@ -41,10 +41,14 @@ export default function Queue() {
 function QueueCard({ video: v }: { video: Video }) {
   const { state, dispatch } = useStudio();
   const toast = useToast();
-  const ch = state.channels.find((c) => c.id === v.channelId)!;
+  const ch = useChannelOf()(v.channelId);
   return (
     <Card className="flex gap-4 p-4">
-      <VideoThumb video={v} width={104} />
+      {v.fileUrl ? (
+        <video src={v.fileUrl} controls playsInline preload="metadata" className="aspect-[9/16] w-[104px] shrink-0 rounded-md bg-black object-cover" />
+      ) : (
+        <VideoThumb video={v} width={104} />
+      )}
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         <div className="flex items-center gap-2">
           <ChannelMark channel={ch} size={20} />

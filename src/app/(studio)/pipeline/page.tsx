@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page";
 import { ChannelMark, DragHandle, Mono, useDragSensors } from "@/components/studio/bits";
-import { useStudio } from "@/lib/studio/store";
+import { useStudio, useChannelOf } from "@/lib/studio/store";
 import { STAGES, type Job, type StageState } from "@/lib/studio/types";
 
 const GRID = { gridTemplateColumns: "28px 28px minmax(180px, 1.4fr) repeat(6, minmax(92px, 1fr))" };
@@ -22,7 +22,7 @@ export default function Pipeline() {
   };
   return (
     <>
-      <PageHeader title="Pipeline" description="Tonight's run on your Mac, in order. Drag a video up to make it first; the Mac works top to bottom, so the top ones are surest to be ready by morning." />
+      <PageHeader title="Pipeline" description="What your team is making right now, live from your Mac. Drag a video up to make it the priority." />
       <Card className="overflow-x-auto p-4">
         <div className="grid min-w-[900px] items-center gap-x-2 gap-y-2" style={GRID}>
           <span />
@@ -39,14 +39,13 @@ export default function Pipeline() {
           </SortableContext>
         </DndContext>
       </Card>
-      <p className="mt-3 text-xs text-text-faint">Stage names follow the plan so far; they change once the generation stack is picked.</p>
     </>
   );
 }
 
 function Row({ job, index }: { job: Job; index: number }) {
   const { state } = useStudio();
-  const ch = state.channels.find((c) => c.id === job.channelId)!;
+  const ch = useChannelOf()(job.channelId);
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: job.id });
   return (
     <li ref={setNodeRef} style={{ ...GRID, transform: CSS.Translate.toString(transform), transition }} className={cn("grid items-center gap-x-2 rounded-md py-1.5", isDragging && "relative z-10 bg-[var(--glass-hover)] shadow-lg ring-2 ring-accent")}>

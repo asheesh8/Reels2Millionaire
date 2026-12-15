@@ -9,12 +9,14 @@ import { PageHeader } from "@/components/ui/page";
 import { useToast } from "@/components/ui/toast";
 import { ChannelMark, Mono, useDragSensors } from "@/components/studio/bits";
 import { useStudio } from "@/lib/studio/store";
-import type { Channel, Video } from "@/lib/studio/types";
+import { STUDIO_CHANNEL, type Channel, type Video } from "@/lib/studio/types";
 
 const TRAY = "tray";
 
 export default function Schedule() {
   const { state, dispatch } = useStudio();
+  // Videos without a channel yet get a plain "Studio" row so they can still be scheduled.
+  const rows = state.videos.some((v) => !state.channels.some((c) => c.id === v.channelId)) ? [...state.channels, STUDIO_CHANNEL] : state.channels;
   const toast = useToast();
   const sensors = useDragSensors();
   const [dragging, setDragging] = React.useState<Video | null>(null);
@@ -60,8 +62,8 @@ export default function Schedule() {
                   <div className="tnum text-xs text-text-faint">{format(d, "MMM d")}</div>
                 </div>
               ))}
-              {state.channels.length === 0 ? <p className="col-span-8 rounded-md border border-dashed border-border px-3 py-6 text-center text-sm text-text-muted">No channels yet. Each channel gets its own row here.</p> : null}
-              {state.channels.map((c) => (
+              {rows.length === 0 ? <p className="col-span-8 rounded-md border border-dashed border-border px-3 py-6 text-center text-sm text-text-muted">No channels yet. Each channel gets its own row here.</p> : null}
+              {rows.map((c) => (
                 <React.Fragment key={c.id}>
                   <div className="flex items-center gap-2.5 py-2">
                     <ChannelMark channel={c} size={26} />
@@ -80,7 +82,7 @@ export default function Schedule() {
           </Card>
         </div>
         <DragOverlay dropAnimation={{ duration: 220, easing: "cubic-bezier(0.16, 1, 0.3, 1)" }}>
-          {dragging ? <Chip video={dragging} channel={state.channels.find((c) => c.id === dragging.channelId)!} overlay /> : null}
+          {dragging ? <Chip video={dragging} channel={state.channels.find((c) => c.id === dragging.channelId) ?? STUDIO_CHANNEL} overlay /> : null}
         </DragOverlay>
       </DndContext>
     </>
@@ -89,7 +91,7 @@ export default function Schedule() {
 
 function Tray({ videos, locked, channels }: { videos: Video[]; locked: Video[]; channels: Channel[] }) {
   const { setNodeRef, isOver } = useDroppable({ id: TRAY });
-  const ch = (id: string) => channels.find((c) => c.id === id)!;
+  const ch = (id: string) => channels.find((c) => c.id === id) ?? STUDIO_CHANNEL;
   return (
     <Card ref={setNodeRef} className={cn("flex flex-col gap-2 p-4 2xl:w-72 2xl:shrink-0", isOver && "border-accent ring-2 ring-accent/40")}>
       <div className="flex items-center gap-2 text-sm font-semibold"><CalendarPlus className="size-4 text-accent" /> Ready to schedule</div>

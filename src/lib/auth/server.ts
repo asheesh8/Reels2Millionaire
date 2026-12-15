@@ -8,6 +8,7 @@ import { Pool } from "pg";
 import { waitUntil } from "@vercel/functions";
 import { isOwner } from "./steps";
 import { sendResetEmail } from "./email";
+import { STUDIO_SCHEMA } from "@/lib/studio/schema";
 
 /**
  * The studio's own login, stored in its own Neon Postgres database.
@@ -23,11 +24,14 @@ function baseURL() {
   return "http://localhost:3000";
 }
 
+/** One small pool for the whole app (login tables and studio tables live in the same Neon database). */
+export const pool = new Pool({ connectionString: databaseUrl, max: 3 });
+
 const options = {
   appName: "Faceless Studio",
   baseURL: baseURL(),
   secret: process.env.BETTER_AUTH_SECRET,
-  database: new Pool({ connectionString: databaseUrl, max: 3 }),
+  database: pool,
   emailAndPassword: {
     enabled: true,
     disableSignUp: true,
@@ -68,6 +72,7 @@ export function ensureDb() {
   ready ??= (async () => {
     const { runMigrations } = await getMigrations(options);
     await runMigrations();
+    await pool.query(STUDIO_SCHEMA);
   })().catch((e) => {
     ready = null;
     throw e;

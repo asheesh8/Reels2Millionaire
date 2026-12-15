@@ -11,7 +11,7 @@ import { Card } from "@/components/ui/card";
 import { buttonClass } from "@/components/ui/button";
 import { Empty } from "@/components/ui/empty";
 import { ChannelMark, DragHandle, Mono, useDragSensors } from "@/components/studio/bits";
-import { useStudio } from "@/lib/studio/store";
+import { useStudio, useChannelOf } from "@/lib/studio/store";
 import { STAGES, type WidgetKey } from "@/lib/studio/types";
 
 const SPAN: Record<WidgetKey, string> = {
@@ -94,7 +94,7 @@ function Widget({ id }: { id: WidgetKey }) {
 
 function WidgetBody({ id }: { id: WidgetKey }) {
   const { state } = useStudio();
-  const ch = (cid: string) => state.channels.find((c) => c.id === cid)!;
+  const ch = useChannelOf();
 
   if (id === "waiting") {
     const review = state.videos.filter((v) => v.status === "review");

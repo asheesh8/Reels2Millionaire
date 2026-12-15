@@ -2,7 +2,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, CalendarDays, Clapperboard, Home, Inbox, KeyRound, LogOut, MoreHorizontal, Search, Workflow, X } from "lucide-react";
+import { BarChart3, CalendarDays, Clapperboard, Home, Inbox, KeyRound, LogOut, MoreHorizontal, Search, Users, Workflow, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
@@ -13,9 +13,10 @@ type NavItem = { href: string; label: string; icon: LucideIcon; dock?: boolean }
 const NAV: NavItem[] = [
   { href: "/", label: "Overview", icon: Home, dock: true },
   { href: "/queue", label: "Review queue", icon: Inbox, dock: true },
+  { href: "/team", label: "Team", icon: Users, dock: true },
   { href: "/pipeline", label: "Pipeline", icon: Workflow },
   { href: "/schedule", label: "Schedule", icon: CalendarDays, dock: true },
-  { href: "/analytics", label: "Analytics", icon: BarChart3, dock: true },
+  { href: "/analytics", label: "Analytics", icon: BarChart3 },
   { href: "/channels", label: "Channels", icon: Clapperboard },
 ];
 
@@ -89,9 +90,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
               <Search className="size-4" /> Search videos, channels, stories…
             </div>
           </div>
-          <span className="ml-auto hidden items-center gap-1.5 rounded-full bg-control px-2.5 py-1 text-xs font-medium text-text-muted sm:inline-flex md:ml-0">
-            <span className="size-1.5 rounded-full bg-text-faint" /> Mac worker · not connected
-          </span>
+          <WorkerPill />
           <ThemeToggle className="hidden md:block" />
         </header>
         <main className="stagger mx-auto w-full max-w-[1240px] flex-1 px-4 pb-[calc(var(--tabbar-h)+env(safe-area-inset-bottom)+28px)] pt-5 md:px-1 md:pb-10 md:pt-6">{children}</main>
@@ -142,5 +141,17 @@ function AccountLinks() {
         <button className={row}><LogOut className="size-4" strokeWidth={1.75} /> Sign out</button>
       </form>
     </>
+  );
+}
+
+/** Whether the Mac's sync app has checked in during the last 2 minutes. */
+function WorkerPill() {
+  const { state } = useStudio();
+  const seen = state.worker?.lastSeen ? Date.now() - Date.parse(state.worker.lastSeen) < 120_000 : false;
+  return (
+    <Link href="/team" className={cn("ml-auto hidden items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium sm:inline-flex md:ml-0", seen ? "bg-success-subtle text-success" : "bg-control text-text-muted")}>
+      <span className={cn("size-1.5 rounded-full", seen ? "bg-success" : "bg-text-faint")} />
+      {seen ? `Mac · ${state.worker?.detail || "online"}` : "Mac · not connected"}
+    </Link>
   );
 }
