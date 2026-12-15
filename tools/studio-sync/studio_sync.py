@@ -6,8 +6,9 @@ Every 10 seconds it:
   - sends new team-room messages from room/log.md
   - reports who is working (Codex, Kaggle animator, Mac worker, Claude)
   - reports jobs in jobs/ and finished videos
-  - picks up messages Ashish typed in the dashboard: writes them into
-    room/log.md, and hands messages for Codex to `codex exec`, posting its answer back
+  - picks up messages Ashish typed in the dashboard and writes them into room/log.md.
+    Only if CODEX_FROM_DASHBOARD=1 is in .env, messages for Codex also go to `codex exec`
+    and its answer is posted back.
 
 Needs WORKER_TOKEN (and optionally STUDIO_URL) in studio-team/.env.
 Plain Python 3, no installs. Log: studio-team/tools/studio-sync/sync.log
@@ -301,7 +302,8 @@ def tick(cfg, state):
         append_room("Ashish (dashboard)", names.get(to, to), m["body"])
         state["delivered"].append(m["id"])
         log(f"delivered {m['id']} to {to}")
-        if to == "codex":
+        # Running Codex straight from the dashboard is opt-in: CODEX_FROM_DASHBOARD=1 in studio-team/.env.
+        if to == "codex" and cfg.get("CODEX_FROM_DASHBOARD") == "1" and not codex_busy.is_set():
             threading.Thread(target=run_codex, args=(m, cfg), daemon=True).start()
     with open(os.path.join(HERE, "decisions.json"), "w") as f:
         json.dump({"videos": res.get("videos", []), "jobOrder": res.get("jobOrder", [])}, f, indent=1)
