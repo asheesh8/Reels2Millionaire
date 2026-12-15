@@ -66,4 +66,30 @@ create table if not exists studio_clip (
 );
 create index if not exists studio_clip_job on studio_clip (job_id, rendered_at desc);
 alter table studio_clip add column if not exists poster text;
+create table if not exists studio_track (
+  id text primary key,
+  name text not null,
+  pathname text not null,
+  size int not null default 0,
+  duration real,
+  created_at timestamptz not null default now()
+);
+create table if not exists studio_edit (
+  clip_id text primary key,
+  track_id text,
+  settings jsonb not null default '{}',
+  updated_at timestamptz not null default now()
+);
+create table if not exists studio_export (
+  id text primary key,
+  clip_id text not null,
+  with_music boolean not null default true,
+  track_id text,
+  settings jsonb not null default '{}',
+  status text not null default 'queued',
+  result text,
+  error text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
 `;

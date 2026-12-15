@@ -2,7 +2,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, CalendarDays, Clapperboard, Film, Home, Inbox, KeyRound, LogOut, MoreHorizontal, Search, Users, Workflow, X } from "lucide-react";
+import { BarChart3, CalendarDays, Clapperboard, Film, Home, Music, Inbox, KeyRound, LogOut, MoreHorizontal, Search, Users, Workflow, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
@@ -14,6 +14,7 @@ const NAV: NavItem[] = [
   { href: "/", label: "Overview", icon: Home, dock: true },
   { href: "/queue", label: "Review queue", icon: Inbox, dock: true },
   { href: "/clips", label: "Clips", icon: Film, dock: true },
+  { href: "/editor", label: "Editor", icon: Music },
   { href: "/team", label: "Team", icon: Users, dock: true },
   { href: "/pipeline", label: "Pipeline", icon: Workflow },
   { href: "/schedule", label: "Schedule", icon: CalendarDays },

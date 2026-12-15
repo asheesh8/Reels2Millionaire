@@ -17,6 +17,7 @@ import datetime as dt
 import hashlib
 import json
 import os
+import queue
 import re
 import subprocess
 import sys
@@ -293,9 +294,19 @@ def tick(cfg, state):
         "videos": videos,
         "delivered": state["delivered"][-50:],
     }
+    with export_lock:
+        updates = list(export_updates)
+    if updates:
+        payload["exports"] = updates
     url = cfg.get("STUDIO_URL", "https://faceless-studio-sand.vercel.app").rstrip("/") + "/api/worker/sync"
     res = post(url, cfg["WORKER_TOKEN"], payload)
     state["sent"].extend(m["id"] for m in fresh[:200])
+    with export_lock:
+        del export_updates[: len(updates)]
+    for x in res.get("exports", []):
+        if x.get("id") and x["id"] not in export_seen:
+            export_seen.add(x["id"])
+            export_q.put(x)
     for m in res.get("outbox", []):
         if m["id"] in state["delivered"]:
             continue
@@ -370,6 +381,9 @@ def describe(job, rel):
         if is_final(job):
             return "video", "edit", None, "Full video"
         return "clip", "edit", None, "Draft cut"
+    if "exports" in folders:
+        what = "with music" if "_music_" in name else "no music"
+        return "clip", "edit", None, f"Export · {what}"
     if "veo" in folders or "_veo" in low:
         source = "veo"
     elif "kaggle" in low or any(f in ("a", "b", "c", "d") for f in folders):
@@ -407,13 +421,14 @@ def probe(path):
 
 
 def web_copy(src, dst, info):
-    """Small, fast-start H.264 copy (long side 1280, no audio: the player is silent)."""
+    """Small, fast-start H.264 copy (long side 1280), keeping any sound."""
     w, h = info["width"] or 720, info["height"] or 1280
     scale = "scale=-2:'min(1280,ih)'" if h >= w else "scale='min(1280,iw)':-2"
-    base = ["ffmpeg", "-y", "-v", "error", "-i", src, "-vf", scale + ",format=yuv420p", "-c:v", "libx264", "-preset", "veryfast", "-an", "-movflags", "+faststart"]
+    base = ["ffmpeg", "-y", "-v", "error", "-i", src, "-map", "0:v:0", "-map", "0:a:0?", "-vf", scale + ",format=yuv420p", "-c:v", "libx264", "-preset", "veryfast",
+            "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart"]
     subprocess.run(base + ["-crf", "19", dst], check=True, timeout=600)
     if os.path.getsize(dst) > MAX_BYTES and info["duration"] > 0:
-        kbps = int(MAX_BYTES * 8 * 0.9 / info["duration"] / 1000)
+        kbps = max(300, int(MAX_BYTES * 8 * 0.9 / info["duration"] / 1000) - 128)
         subprocess.run(base + ["-b:v", f"{kbps}k", "-maxrate", f"{kbps}k", "-bufsize", f"{kbps * 2}k", dst], check=True, timeout=600)
     return os.path.getsize(dst) <= MAX_BYTES
 
@@ -507,6 +522,123 @@ def uploader():
         time.sleep(15)
 
 
+# ---------------------------------------------------------------- exports
+# The dashboard editor queues "export with/without music". The Mac renders it from
+# the full quality file into jobs/<job>/exports/, and the uploader then sends a copy.
+
+export_q = queue.Queue()
+export_seen = set()
+export_updates = []
+export_lock = threading.Lock()
+
+
+def report(xid, status, result=None, error=None):
+    with export_lock:
+        export_updates.append({"id": xid, "status": status, "result": result, "error": error})
+
+
+def has_audio(path):
+    try:
+        out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index", "-of", "csv=p=0", path], capture_output=True, text=True, timeout=20).stdout
+        return bool(out.strip())
+    except Exception:
+        return False
+
+
+def audio_len(path):
+    try:
+        out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path], capture_output=True, text=True, timeout=20).stdout
+        return float(out.strip())
+    except Exception:
+        return 0.0
+
+
+def fetch_song(cfg, pathname):
+    from urllib.parse import urlencode
+    os.makedirs(os.path.join(CACHE, "music"), exist_ok=True)
+    ext = os.path.splitext(pathname)[1] or ".mp3"
+    dst = os.path.join(CACHE, "music", hashlib.sha1(pathname.encode()).hexdigest() + ext)
+    if os.path.exists(dst):
+        return dst
+    url = cfg.get("STUDIO_URL", "https://faceless-studio-sand.vercel.app").rstrip("/") + "/api/worker/media?" + urlencode({"p": pathname})
+    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {cfg['WORKER_TOKEN']}", "User-Agent": "studio-sync/1"})
+    with urllib.request.urlopen(req, timeout=300) as r, open(dst + ".part", "wb") as f:
+        while True:
+            chunk = r.read(1 << 20)
+            if not chunk:
+                break
+            f.write(chunk)
+    os.replace(dst + ".part", dst)
+    return dst
+
+
+def music_filter(st, dur, song_len, mix_original):
+    """Same maths as the dashboard preview: the song plays from musicIn to musicOut, with fades."""
+    at0 = float(st.get("songAt0", 0))
+    a = max(float(st.get("musicIn", 0)), -at0, 0.0)
+    end = st.get("musicOut")
+    b = min(float(end) if end is not None else dur, dur, song_len - at0 if song_len else dur)
+    if b - a < 0.05:
+        raise ValueError("The song doesn't play anywhere in the video. Slide it so it overlaps.")
+    fi = min(float(st.get("fadeIn", 0)), (b - a) / 2)
+    fo = min(float(st.get("fadeOut", 0)), (b - a) / 2)
+    vol = max(0.0, min(2.0, float(st.get("volume", 0.8))))
+    f = f"[1:a]atrim=start={at0 + a:.3f}:end={at0 + b:.3f},asetpts=PTS-STARTPTS,aformat=sample_rates=48000:channel_layouts=stereo,volume={vol:.3f}"
+    if fi > 0:
+        f += f",afade=t=in:st=0:d={fi:.3f}"
+    if fo > 0:
+        f += f",afade=t=out:st={b - a - fo:.3f}:d={fo:.3f}"
+    ms = int(round(a * 1000))
+    f += f",adelay={ms}|{ms},apad,atrim=end={dur:.3f}[m]"
+    if mix_original:
+        f += ";[0:a]aformat=sample_rates=48000:channel_layouts=stereo[o];[o][m]amix=inputs=2:duration=first:normalize=0[out]"
+        return f, "[out]"
+    return f, "[m]"
+
+
+def render_export(cfg, x):
+    clip = x["clipId"]
+    src = os.path.join(JOBS, clip)
+    if ".." in clip or not os.path.exists(src):
+        raise ValueError("The full quality file isn't on the Mac anymore.")
+    job = clip.split("/")[0]
+    base = os.path.splitext(os.path.basename(clip))[0]
+    outdir = os.path.join(JOBS, job, "exports")
+    os.makedirs(outdir, exist_ok=True)
+    stamp = dt.datetime.now().strftime("%m%d-%H%M%S")
+    dur = probe(src)["duration"]
+    if x.get("withMusic"):
+        if not x.get("trackPath"):
+            raise ValueError("That song was deleted from the library.")
+        song = fetch_song(cfg, x["trackPath"])
+        out = os.path.join(outdir, f"{base}_music_{stamp}.mp4")
+        filt, label = music_filter(x.get("settings") or {}, dur, audio_len(song), has_audio(src))
+        cmd = ["ffmpeg", "-y", "-v", "error", "-i", src, "-i", song, "-filter_complex", filt, "-map", "0:v:0", "-map", label,
+               "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-t", f"{dur:.3f}", "-movflags", "+faststart", out + ".tmp.mp4"]
+    else:
+        out = os.path.join(outdir, f"{base}_nomusic_{stamp}.mp4")
+        cmd = ["ffmpeg", "-y", "-v", "error", "-i", src, "-map", "0:v:0", "-map", "0:a?", "-c", "copy", "-movflags", "+faststart", out + ".tmp.mp4"]
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=1800)
+    if r.returncode != 0:
+        raise ValueError("ffmpeg failed: " + (r.stderr.strip().splitlines() or ["unknown"])[-1][:300])
+    os.replace(out + ".tmp.mp4", out)
+    return os.path.relpath(out, JOBS)
+
+
+def exporter():
+    while True:
+        x = export_q.get()
+        cfg = env()
+        try:
+            report(x["id"], "running")
+            rel = render_export(cfg, x)
+            report(x["id"], "done", result=rel)
+            log(f"export done {rel}")
+        except Exception as e:
+            report(x["id"], "error", error=str(e))
+            log(f"export error {x.get('id')}: {e}")
+
+
 def main():
     once = "--once" in sys.argv
     state = load_state()
@@ -514,6 +646,7 @@ def main():
     born = os.path.getmtime(me)
     if not once:
         threading.Thread(target=uploader, daemon=True).start()
+        threading.Thread(target=exporter, daemon=True).start()
     while True:
         # Updated copy of this script dropped in? Restart into it.
         try:

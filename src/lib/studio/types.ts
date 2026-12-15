@@ -119,3 +119,17 @@ export type Clip = {
   fps: number | null;
   renderedAt: string;
 };
+
+/** A song in the private music library (for previews and exports). */
+export type Track = { id: string; name: string; src: string; size: number; duration: number | null; createdAt: string };
+
+/**
+ * How the song sits under the video. All times in seconds.
+ * songAt0: the song time playing at video time 0 (negative = the song starts later).
+ * musicIn / musicOut: the stretch of the video where music plays.
+ */
+export type MusicSettings = { songAt0: number; musicIn: number; musicOut: number | null; volume: number; fadeIn: number; fadeOut: number };
+export const DEFAULT_MUSIC: MusicSettings = { songAt0: 0, musicIn: 0, musicOut: null, volume: 0.8, fadeIn: 0.5, fadeOut: 1.5 };
+
+export type Edit = { clipId: string; trackId: string | null; settings: MusicSettings };
+export type Export = { id: string; clipId: string; withMusic: boolean; trackId: string | null; status: "queued" | "running" | "done" | "error"; result: string | null; error: string | null; createdAt: string };

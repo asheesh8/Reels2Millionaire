@@ -1,6 +1,7 @@
 import "server-only";
 import { pool } from "@/lib/auth/server";
-import type { Agent, Channel, Clip, Job, RoomMessage, Video } from "./types";
+import { DEFAULT_MUSIC } from "./types";
+import type { Agent, Channel, Clip, Edit, Export, Job, MusicSettings, RoomMessage, Track, Video } from "./types";
 
 const iso = (d: Date | null) => (d ? new Date(d).toISOString() : null);
 
@@ -66,4 +67,40 @@ export async function loadClips(): Promise<Clip[]> {
       renderedAt: iso(c.rendered_at)!,
     }),
   );
+}
+
+export const media = (pathname: string) => `/api/media?p=${encodeURIComponent(pathname)}`;
+
+export async function loadTracks(): Promise<Track[]> {
+  const r = await pool.query("select * from studio_track order by created_at desc");
+  return r.rows.map((t): Track => ({ id: t.id, name: t.name, src: media(t.pathname), size: t.size, duration: t.duration, createdAt: iso(t.created_at)! }));
+}
+
+/** Keeps every number sane whatever was saved. */
+export function cleanSettings(raw: unknown): MusicSettings {
+  const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const n = (k: keyof MusicSettings, lo: number, hi: number) => {
+    const v = Number(o[k]);
+    return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : (DEFAULT_MUSIC[k] as number);
+  };
+  const out = Number(o.musicOut);
+  return {
+    songAt0: n("songAt0", -3600, 3600),
+    musicIn: n("musicIn", 0, 3600),
+    musicOut: o.musicOut == null || !Number.isFinite(out) ? null : Math.max(0, Math.min(3600, out)),
+    volume: n("volume", 0, 2),
+    fadeIn: n("fadeIn", 0, 30),
+    fadeOut: n("fadeOut", 0, 30),
+  };
+}
+
+export async function loadEdit(clipId: string): Promise<Edit> {
+  const r = await pool.query("select * from studio_edit where clip_id = $1", [clipId]);
+  const e = r.rows[0];
+  return { clipId, trackId: e?.track_id ?? null, settings: cleanSettings(e?.settings) };
+}
+
+export async function loadExports(clipId: string): Promise<Export[]> {
+  const r = await pool.query("select * from studio_export where clip_id = $1 order by created_at desc limit 20", [clipId]);
+  return r.rows.map((x): Export => ({ id: x.id, clipId: x.clip_id, withMusic: x.with_music, trackId: x.track_id, status: x.status, result: x.result, error: x.error, createdAt: iso(x.created_at)! }));
 }

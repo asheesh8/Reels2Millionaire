@@ -1,6 +1,7 @@
 "use client";
 import * as React from "react";
-import { Film, Play } from "lucide-react";
+import Link from "next/link";
+import { Download, Film, Music, Play } from "lucide-react";
 import { cn, relative as timeAgo } from "@/lib/utils";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page";
@@ -23,6 +24,12 @@ export default function Clips() {
   const [source, setSource] = React.useState<string>("all");
   const [pick, setPick] = React.useState<string | null>(null);
   const top = React.useRef<HTMLDivElement>(null);
+
+  // /clips?c=<id> opens that clip (links from the editor's exports).
+  React.useEffect(() => {
+    const c = new URLSearchParams(window.location.search).get("c");
+    if (c) setPick(c);
+  }, []);
 
   const pull = React.useCallback(() => getClips().then(setClips).catch(() => {}).finally(() => setLoaded(true)), []);
   React.useEffect(() => {
@@ -78,6 +85,10 @@ export default function Clips() {
                 <p className="border-t border-border pt-3 text-xs leading-relaxed text-text-faint">
                   Keys: Space play · ← → one frame · Shift+← → one second · J slow-mo · , . speed
                 </p>
+                <div className="flex flex-wrap gap-3 text-xs">
+                  {!current.id.includes("/exports/") ? <Link href={`/editor?clip=${encodeURIComponent(current.id)}`} className="flex items-center gap-1 text-accent-text hover:underline"><Music className="size-3" /> Add music</Link> : null}
+                  <a href={`${current.src}&dl=1`} className="flex items-center gap-1 text-accent-text hover:underline"><Download className="size-3" /> Download</a>
+                </div>
                 <p className="text-xs text-text-faint">This is a lighter web copy. The full quality file stays on your Mac.</p>
               </Card>
             </div>

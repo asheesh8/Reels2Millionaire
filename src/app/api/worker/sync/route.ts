@@ -18,6 +18,8 @@ type In = {
   jobsComplete?: boolean;
   videos?: { id: string; title: string; channelId?: string; episode?: string; length?: string; caption?: string; hashtags?: string[]; platforms?: string[]; readyAt?: string; fileUrl?: string }[];
   delivered?: string[];
+  /** Progress on export renders: running, done (result = clip id of the new file) or error. */
+  exports?: { id: string; status: string; result?: string; error?: string }[];
 };
 
 const STAGE = new Set(["done", "running", "waiting", "flag"]);
@@ -98,6 +100,10 @@ export async function POST(req: Request) {
         ],
       );
     }
+    for (const x of (body.exports ?? []).slice(0, 20)) {
+      if (!["running", "done", "error"].includes(x.status)) continue;
+      await client.query("update studio_export set status=$2, result=coalesce($3, result), error=$4, updated_at=now() where id=$1", [str(x.id, 80), x.status, str(x.result, 300) || null, str(x.error, 500) || null]);
+    }
     const delivered = (body.delivered ?? []).filter((x) => typeof x === "string").slice(0, 200);
     if (delivered.length) await client.query("update studio_message set delivered = true where id = any($1)", [delivered]);
     await client.query("commit");
@@ -109,10 +115,14 @@ export async function POST(req: Request) {
     client.release();
   }
 
-  const [outbox, decisions, order] = await Promise.all([
+  const [outbox, decisions, order, exports] = await Promise.all([
     pool.query("select id, recipient as to, body, ts from studio_message where source = 'dashboard' and not delivered order by ts limit 20"),
     pool.query("select id, status, slot from studio_video"),
     pool.query("select id from studio_job order by sort, updated_at"),
+    pool.query(
+      `select e.id, e.clip_id as "clipId", e.with_music as "withMusic", e.settings, t.pathname as "trackPath", t.name as "trackName"
+       from studio_export e left join studio_track t on t.id = e.track_id where e.status = 'queued' order by e.created_at limit 5`,
+    ),
   ]);
-  return NextResponse.json({ outbox: outbox.rows, videos: decisions.rows, jobOrder: order.rows.map((r) => r.id) });
+  return NextResponse.json({ outbox: outbox.rows, videos: decisions.rows, jobOrder: order.rows.map((r) => r.id), exports: exports.rows });
 }

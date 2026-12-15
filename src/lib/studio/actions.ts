@@ -3,7 +3,8 @@ import { headers } from "next/headers";
 import { randomUUID } from "node:crypto";
 import { auth, ensureDb, pool } from "@/lib/auth/server";
 import { isOwner } from "@/lib/auth/steps";
-import { loadClips, loadStudio, loadTeam } from "./data";
+import { del, head } from "@vercel/blob";
+import { cleanSettings, loadClips, loadEdit, loadExports, loadStudio, loadTeam, loadTracks } from "./data";
 import type { VideoStatus } from "./types";
 
 async function requireOwner() {
@@ -54,4 +55,76 @@ export async function sendToAgent(to: string, body: string) {
     "insert into studio_message (id, sender, recipient, body, source, delivered) values ($1, 'ashish', $2, $3, 'dashboard', false)",
     [`d-${randomUUID()}`, recipient, text],
   );
+}
+
+// ------------------------------------------------------------------ music + editor
+
+export async function getTracks() {
+  await requireOwner();
+  return loadTracks();
+}
+
+/** Called after the browser uploads a song straight to private storage. */
+export async function addTrack(pathname: string, name: string, duration: number | null) {
+  await requireOwner();
+  if (!pathname.startsWith("studio/music/") || pathname.includes("..")) throw new Error("Bad path");
+  const b = await head(pathname);
+  const id = randomUUID();
+  await pool.query("insert into studio_track (id, name, pathname, size, duration) values ($1,$2,$3,$4,$5)", [
+    id,
+    name.replace(/\.[a-z0-9]+$/i, "").slice(0, 120) || "Untitled",
+    pathname,
+    b.size,
+    duration && Number.isFinite(duration) ? duration : null,
+  ]);
+  return loadTracks();
+}
+
+export async function renameTrack(id: string, name: string) {
+  await requireOwner();
+  await pool.query("update studio_track set name = $2 where id = $1", [id, name.trim().slice(0, 120) || "Untitled"]);
+  return loadTracks();
+}
+
+export async function deleteTrack(id: string) {
+  await requireOwner();
+  const r = await pool.query("delete from studio_track where id = $1 returning pathname", [id]);
+  if (r.rows[0]) await del(r.rows[0].pathname).catch(() => {});
+  await pool.query("update studio_edit set track_id = null where track_id = $1", [id]);
+  return loadTracks();
+}
+
+export async function getEditor(clipId: string) {
+  await requireOwner();
+  const [edit, exports] = await Promise.all([loadEdit(clipId), loadExports(clipId)]);
+  return { edit, exports };
+}
+
+export async function saveEdit(clipId: string, trackId: string | null, settings: unknown) {
+  await requireOwner();
+  await pool.query(
+    `insert into studio_edit (clip_id, track_id, settings, updated_at) values ($1,$2,$3,now())
+     on conflict (clip_id) do update set track_id=$2, settings=$3, updated_at=now()`,
+    [clipId.slice(0, 300), trackId, JSON.stringify(cleanSettings(settings))],
+  );
+}
+
+/** Queues a render on the Mac, which has the full quality video. */
+export async function requestExport(clipId: string, withMusic: boolean) {
+  await requireOwner();
+  const e = await loadEdit(clipId);
+  if (withMusic && !e.trackId) throw new Error("Pick a song first");
+  await pool.query("insert into studio_export (id, clip_id, with_music, track_id, settings) values ($1,$2,$3,$4,$5)", [
+    randomUUID(),
+    clipId,
+    withMusic,
+    withMusic ? e.trackId : null,
+    JSON.stringify(e.settings),
+  ]);
+  return loadExports(clipId);
+}
+
+export async function getExports(clipId: string) {
+  await requireOwner();
+  return loadExports(clipId);
 }

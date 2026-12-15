@@ -1,6 +1,6 @@
 "use client";
 import * as React from "react";
-import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Loader2, Pause, Play, Repeat, SkipBack, SkipForward } from "lucide-react";
+import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Loader2, Pause, Play, Repeat, SkipBack, SkipForward, Volume2, VolumeX } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /**
@@ -21,6 +21,7 @@ export function ClipPlayer({ src, fps = 24, autoPlay = true, className, onPrev, 
   const [playing, setPlaying] = React.useState(false);
   const [speed, setSpeed] = React.useState(1);
   const [loop, setLoop] = React.useState(true);
+  const [muted, setMuted] = React.useState(true);
   const frame = 1 / (fps && fps > 0 ? fps : 24);
 
   // Download the whole clip, then play it from memory.
@@ -125,7 +126,7 @@ export function ClipPlayer({ src, fps = 24, autoPlay = true, className, onPrev, 
             playsInline
             autoPlay={autoPlay}
             loop={loop}
-            muted
+            muted={muted}
             onClick={toggle}
             onLoadedMetadata={(e) => { setDur(e.currentTarget.duration); e.currentTarget.playbackRate = speed; }}
             onPlay={() => setPlaying(true)}
@@ -173,6 +174,7 @@ export function ClipPlayer({ src, fps = 24, autoPlay = true, className, onPrev, 
           <button key={r} type="button" onClick={() => setRate(r)} className={cn("rounded-full px-2.5 py-1 font-mono", speed === r ? "bg-accent text-on-accent" : "bg-control text-text-muted hover:text-text")}>{r}x</button>
         ))}
         <button type="button" onClick={() => setLoop(!loop)} className={cn("ml-2 flex items-center gap-1 rounded-full px-2.5 py-1", loop ? "bg-accent-subtle text-accent-text" : "bg-control text-text-muted")}><Repeat className="size-3.5" /> Loop</button>
+        <button type="button" onClick={() => setMuted(!muted)} className={cn("flex items-center gap-1 rounded-full px-2.5 py-1", !muted ? "bg-accent-subtle text-accent-text" : "bg-control text-text-muted")}>{muted ? <VolumeX className="size-3.5" /> : <Volume2 className="size-3.5" />} Sound</button>
         <span className="ml-2 font-mono text-text-faint">frame {frameNo}</span>
       </div>
     </div>
