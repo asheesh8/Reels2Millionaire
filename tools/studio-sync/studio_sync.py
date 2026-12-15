@@ -282,20 +282,34 @@ def run_codex(msg, cfg):
             "Ashish sent you this message from the studio dashboard team chat. If it's a job, do it in the studio-team folder, "
             "following room/README.md. Then answer him in plain, short, friendly words like a teammate texting.\n\n" + msg["body"]
         )
-        cmd = [exe, "exec", "--full-auto", "--skip-git-repo-check", "--cd", TEAM, "--output-last-message", out, prompt]
         log(f"codex start {msg['id']} via {exe}")
         env = dict(os.environ)
         env["PATH"] = os.path.dirname(exe) + os.pathsep + env.get("PATH", "")
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=60 * 60, env=env, stdin=subprocess.DEVNULL)
-        reply = ""
-        if os.path.exists(out):
-            with open(out, encoding="utf-8") as f:
-                reply = f.read().strip()
-            os.remove(out)
+        # Codex CLI flags changed between versions: try the newest spelling first, fall back on a usage error.
+        tries = [
+            ["exec", "--full-auto", "--skip-git-repo-check", "--cd", TEAM, "--output-last-message", out, prompt],
+            ["exec", "--sandbox", "workspace-write", "--skip-git-repo-check", "-C", TEAM, "-o", out, prompt],
+            ["exec", "--skip-git-repo-check", prompt],
+            ["exec", prompt],
+        ]
+        reply, r = "", None
+        for args in tries:
+            r = subprocess.run([exe] + args, capture_output=True, text=True, timeout=60 * 60, env=env, cwd=TEAM, stdin=subprocess.DEVNULL)
+            if os.path.exists(out):
+                with open(out, encoding="utf-8") as f:
+                    reply = f.read().strip()
+                os.remove(out)
+            if r.returncode == 2 and not reply:
+                log(f"codex usage error with {args[:3]}: {r.stderr.strip()[:600]}")
+                continue
+            if not reply and r.returncode == 0:
+                reply = r.stdout.strip()[-3000:]
+            break
         if not reply:
-            tail = (r.stderr.strip() or r.stdout.strip()).splitlines()[-3:]
-            log(f"codex exit {r.returncode}: {' | '.join(tail)[:500]}")
-            reply = "I couldn't finish that. " + (tail[-1][:300] if tail else "")
+            log(f"codex exit {r.returncode}: {(r.stderr or r.stdout).strip()[-800:]}")
+            help_ = subprocess.run([exe, "exec", "--help"], capture_output=True, text=True, timeout=30, env=env).stdout
+            log("codex exec --help: " + help_[:2500].replace("\n", " | "))
+            reply = "I couldn't run that one from the dashboard yet. Claude is looking into it."
         append_room("Codex", "Ashish", reply)
         log(f"codex done {msg['id']}")
     except Exception as e:
@@ -313,7 +327,7 @@ def codex_worker():
 
 def retry_missed_codex(cfg):
     """Once: re-run Ashish's last dashboard message to Codex that failed because the tool wasn't found."""
-    marker = os.path.join(HERE, "codex-retried")
+    marker = os.path.join(HERE, "codex-retried-2")
     if os.path.exists(marker) or not find_codex(cfg):
         return
     open(marker, "w").close()
@@ -322,13 +336,14 @@ def retry_missed_codex(cfg):
             blocks = re.split(r"\n(?=### )", f.read())
     except FileNotFoundError:
         return
-    for i in range(len(blocks) - 1, 0, -1):
-        if "No such file or directory: 'codex'" in blocks[i] and "· Codex → Ashish" in blocks[i].splitlines()[0]:
-            prev = blocks[i - 1].splitlines()
-            if prev and "Ashish (dashboard) → Codex" in prev[0]:
-                body = "\n".join(prev[1:]).strip()
+    fails = ("No such file or directory: 'codex'", "For more information, try", "couldn't run that one")
+    for i in range(len(blocks) - 1, -1, -1):
+        head = blocks[i].splitlines()[0] if blocks[i].strip() else ""
+        if "Ashish (dashboard) → Codex" in head:
+            later = [x for x in blocks[i + 1:] if "· Codex → Ashish" in x.splitlines()[0]]
+            if later and all(any(f in x for f in fails) for x in later):
                 log("codex: retrying the last message that failed")
-                codex_q.put(({"id": "retry", "body": body}, cfg))
+                codex_q.put(({"id": "retry", "body": "\n".join(blocks[i].splitlines()[1:]).strip()}, cfg))
             return
 
 
