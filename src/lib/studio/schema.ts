@@ -111,4 +111,19 @@ do $seed$ begin
       on conflict (clip_id) do update set track_id = excluded.track_id, settings = excluded.settings, updated_at = now();
   end if;
 end $seed$;
+-- One-time: Ashish asked for "Be By You" (Luke Combs, official lyric video on the Luke Combs channel) on full-video-02.
+-- Song starts at 0:22 (start of the "breeze ... holler" line), so the title line "I just wanna be by you" (song 1:05.5-1:09)
+-- lands on the kitchen slow dance (reel 0:42.2-0:47.3). Link only, never downloaded.
+do $seed2$ begin
+  insert into studio_seed (name) values ('be-by-you-full-video-02') on conflict (name) do nothing;
+  if found then
+    insert into studio_track (id, name, pathname, size, duration, youtube_id)
+      values ('yt-be-by-you', 'Be By You · Luke Combs', '', 0, null, 'x10Eo-yoLTA')
+      on conflict (id) do nothing;
+    insert into studio_edit (clip_id, track_id, settings, updated_at)
+      values ('full-video-02/full-video-02.mp4', 'yt-be-by-you',
+              '{"songAt0":22,"musicIn":0,"musicOut":null,"volume":0.8,"fadeIn":0.4,"fadeOut":2.5}', now())
+      on conflict (clip_id) do update set track_id = excluded.track_id, settings = excluded.settings, updated_at = now();
+  end if;
+end $seed2$;
 `;
