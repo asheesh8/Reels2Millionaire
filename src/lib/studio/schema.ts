@@ -96,4 +96,19 @@ create table if not exists studio_export (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+create table if not exists studio_seed (name text primary key, done_at timestamptz not null default now());
+-- One-time: Ashish asked for Astra's pick "Apna Bana Le" (official Zee Music Company upload) on full-video-01,
+-- hook lined up near 0:47 (the hands moment). Link only, never downloaded. Runs once; deleting the song keeps it deleted.
+do $seed$ begin
+  insert into studio_seed (name) values ('apna-bana-le-full-video-01') on conflict (name) do nothing;
+  if found then
+    insert into studio_track (id, name, pathname, size, duration, youtube_id)
+      values ('yt-apna-bana-le', 'Apna Bana Le · Arijit Singh (Bhediya)', '', 0, null, 'ElZfdU54Cp8')
+      on conflict (id) do nothing;
+    insert into studio_edit (clip_id, track_id, settings, updated_at)
+      values ('full-video-01/full-video-01.mp4', 'yt-apna-bana-le',
+              '{"songAt0":18,"musicIn":0,"musicOut":null,"volume":0.8,"fadeIn":0.5,"fadeOut":1.5}', now())
+      on conflict (clip_id) do update set track_id = excluded.track_id, settings = excluded.settings, updated_at = now();
+  end if;
+end $seed$;
 `;
