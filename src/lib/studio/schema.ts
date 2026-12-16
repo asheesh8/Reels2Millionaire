@@ -84,6 +84,7 @@ create table if not exists studio_edit (
   settings jsonb not null default '{}',
   updated_at timestamptz not null default now()
 );
+alter table studio_edit add column if not exists set_by text;
 create table if not exists studio_export (
   id text primary key,
   clip_id text not null,

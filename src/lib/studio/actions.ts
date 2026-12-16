@@ -141,8 +141,8 @@ export async function getEditor(clipId: string) {
 export async function saveEdit(clipId: string, trackId: string | null, settings: unknown) {
   await requireOwner();
   await pool.query(
-    `insert into studio_edit (clip_id, track_id, settings, updated_at) values ($1,$2,$3,now())
-     on conflict (clip_id) do update set track_id=$2, settings=$3, updated_at=now()`,
+    `insert into studio_edit (clip_id, track_id, settings, set_by, updated_at) values ($1,$2,$3,'ashish',now())
+     on conflict (clip_id) do update set track_id=$2, settings=$3, set_by='ashish', updated_at=now()`,
     [clipId.slice(0, 300), trackId, JSON.stringify(cleanSettings(settings))],
   );
 }
