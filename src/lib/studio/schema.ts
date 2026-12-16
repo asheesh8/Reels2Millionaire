@@ -126,4 +126,19 @@ do $seed2$ begin
       on conflict (clip_id) do update set track_id = excluded.track_id, settings = excluded.settings, updated_at = now();
   end if;
 end $seed2$;
+-- One-time: music reel 3 "Araw-Araw" (Ben&Ben, official lyric video on the Ben&Ben channel) on full-video-03.
+-- Song starts at 0:54.5 (just before the first verse line), so the build lands on the proposal (reel ~0:43.8)
+-- and the first title chorus (song 1:42.1) lands on the church wedding (reel 0:47.1-0:52.1). Link only, never downloaded.
+do $seed3$ begin
+  insert into studio_seed (name) values ('araw-araw-full-video-03') on conflict (name) do nothing;
+  if found then
+    insert into studio_track (id, name, pathname, size, duration, youtube_id)
+      values ('yt-araw-araw', 'Araw-Araw · Ben&Ben', '', 0, null, 'V4qjAyb4lNI')
+      on conflict (id) do nothing;
+    insert into studio_edit (clip_id, track_id, settings, updated_at)
+      values ('full-video-03/full-video-03.mp4', 'yt-araw-araw',
+              '{"songAt0":54.5,"musicIn":0,"musicOut":null,"volume":0.8,"fadeIn":0.6,"fadeOut":2.5}', now())
+      on conflict (clip_id) do update set track_id = excluded.track_id, settings = excluded.settings, updated_at = now();
+  end if;
+end $seed3$;
 `;
