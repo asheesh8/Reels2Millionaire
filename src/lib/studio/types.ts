@@ -137,5 +137,18 @@ export type Track = { id: string; name: string; src: string; size: number; durat
 export type MusicSettings = { songAt0: number; musicIn: number; musicOut: number | null; volume: number; fadeIn: number; fadeOut: number };
 export const DEFAULT_MUSIC: MusicSettings = { songAt0: 0, musicIn: 0, musicOut: null, volume: 0.8, fadeIn: 0.5, fadeOut: 1.5 };
 
-export type Edit = { clipId: string; trackId: string | null; settings: MusicSettings };
-export type Export = { id: string; clipId: string; withMusic: boolean; trackId: string | null; status: "queued" | "running" | "done" | "error"; result: string | null; error: string | null; createdAt: string };
+/** One on-screen lyric: the original line on top, the English below. Times are seconds of the video. */
+export type LyricLine = { id: string; top: string; bottom: string; start: number | null; end: number | null };
+/** "high" sits in the calm top third, "low" just above the app buttons. */
+export type Lyrics = { pos: "high" | "low"; lines: LyricLine[] };
+export const EMPTY_LYRICS: Lyrics = { pos: "high", lines: [] };
+/** Timed lines in order, each ending at its own end, else when the next starts (at most 8 s, 4 s for the last). */
+export function timedLyrics(lines: LyricLine[]) {
+  return lines
+    .filter((l) => l.start != null)
+    .sort((a, b) => a.start! - b.start!)
+    .map((l, i, all) => ({ ...l, start: l.start!, end: l.end != null && l.end > l.start! ? l.end : Math.min(all[i + 1]?.start ?? l.start! + 4, l.start! + 8) }));
+}
+
+export type Edit = { clipId: string; trackId: string | null; settings: MusicSettings; lyrics: Lyrics };
+export type Export = { id: string; clipId: string; withMusic: boolean; withLyrics: boolean; trackId: string | null; status: "queued" | "running" | "done" | "error"; result: string | null; error: string | null; createdAt: string };

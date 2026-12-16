@@ -85,6 +85,7 @@ create table if not exists studio_edit (
   updated_at timestamptz not null default now()
 );
 alter table studio_edit add column if not exists set_by text;
+alter table studio_edit add column if not exists lyrics jsonb not null default '{}';
 create table if not exists studio_export (
   id text primary key,
   clip_id text not null,
@@ -97,6 +98,7 @@ create table if not exists studio_export (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+alter table studio_export add column if not exists lyrics jsonb;
 create table if not exists studio_seed (name text primary key, done_at timestamptz not null default now());
 -- One-time: Ashish asked for Astra's pick "Apna Bana Le" (official Zee Music Company upload) on full-video-01,
 -- hook lined up near 0:47 (the hands moment). Link only, never downloaded. Runs once; deleting the song keeps it deleted.

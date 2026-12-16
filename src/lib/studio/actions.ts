@@ -6,8 +6,9 @@ import { randomUUID } from "node:crypto";
 import { auth, ensureDb, pool } from "@/lib/auth/server";
 import { isOwner } from "@/lib/auth/steps";
 import { del, head } from "@vercel/blob";
-import { cleanSettings, loadClips, loadEdit, loadExports, loadStudio, loadTeam, loadTracks } from "./data";
+import { cleanLyrics, cleanSettings, loadClips, loadEdit, loadExports, loadStudio, loadTeam, loadTracks } from "./data";
 import type { Export, Track, VideoStatus } from "./types";
+import { timedLyrics } from "./types";
 
 async function requireOwner() {
   await ensureDb();
@@ -147,21 +148,38 @@ export async function saveEdit(clipId: string, trackId: string | null, settings:
   );
 }
 
+/**
+ * Saves the lyric lines Ashish pasted and timed for a clip. A new edit row starts with set_by 'worker'
+ * because set_by only describes who chose the song: adding lyrics first must not block the auto song.
+ */
+export async function saveLyrics(clipId: string, lyrics: unknown) {
+  await requireOwner();
+  await pool.query(
+    `insert into studio_edit (clip_id, track_id, settings, lyrics, set_by, updated_at) values ($1, null, '{}', $2, 'worker', now())
+     on conflict (clip_id) do update set lyrics = $2, updated_at = now()`,
+    [clipId.slice(0, 300), JSON.stringify(cleanLyrics(lyrics))],
+  );
+}
+
 /** Queues a render on the Mac, which has the full quality video. */
-export async function requestExport(clipId: string, withMusic: boolean): Promise<{ exports?: Export[]; error?: string }> {
+export async function requestExport(clipId: string, withMusic: boolean, withLyrics = false): Promise<{ exports?: Export[]; error?: string }> {
   await requireOwner();
   const e = await loadEdit(clipId);
+  const timed = timedLyrics(e.lyrics.lines);
+  if (withLyrics && !timed.length) return { error: "Time at least one lyric line first (play the video and tap)." };
   if (withMusic && !e.trackId) return { error: "Pick a song first" };
   if (withMusic) {
     const t = (await pool.query("select youtube_id from studio_track where id = $1", [e.trackId])).rows[0];
     if (t?.youtube_id) return { error: "YouTube songs are just for lining up. Export without music and add the song in TikTok or IG." };
   }
-  await pool.query("insert into studio_export (id, clip_id, with_music, track_id, settings) values ($1,$2,$3,$4,$5)", [
+  const lines = timed.map((l) => ({ top: l.top, bottom: l.bottom, start: l.start, end: l.end }));
+  await pool.query("insert into studio_export (id, clip_id, with_music, track_id, settings, lyrics) values ($1,$2,$3,$4,$5,$6)", [
     randomUUID(),
     clipId,
     withMusic,
     withMusic ? e.trackId : null,
     JSON.stringify(e.settings),
+    withLyrics ? JSON.stringify({ pos: e.lyrics.pos, lines }) : null,
   ]);
   return { exports: await loadExports(clipId) };
 }

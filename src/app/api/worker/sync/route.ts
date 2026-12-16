@@ -124,7 +124,7 @@ export async function POST(req: Request) {
     pool.query("select id, status, slot from studio_video"),
     pool.query("select id from studio_job order by sort, updated_at"),
     pool.query(
-      `select e.id, e.clip_id as "clipId", e.with_music as "withMusic", e.settings, t.pathname as "trackPath", t.name as "trackName"
+      `select e.id, e.clip_id as "clipId", e.with_music as "withMusic", e.settings, e.lyrics, t.pathname as "trackPath", t.name as "trackName"
        from studio_export e left join studio_track t on t.id = e.track_id where e.status = 'queued' order by e.created_at limit 5`,
     ),
   ]);

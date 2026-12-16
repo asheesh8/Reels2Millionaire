@@ -1,7 +1,7 @@
 import "server-only";
 import { pool } from "@/lib/auth/server";
 import { DEFAULT_MUSIC } from "./types";
-import type { Agent, Channel, Clip, Edit, Export, Job, MusicSettings, RoomMessage, Track, Video } from "./types";
+import type { Agent, Channel, Clip, Edit, Export, Job, LyricLine, Lyrics, MusicSettings, RoomMessage, Track, Video } from "./types";
 
 const iso = (d: Date | null) => (d ? new Date(d).toISOString() : null);
 
@@ -94,15 +94,34 @@ export function cleanSettings(raw: unknown): MusicSettings {
   };
 }
 
+/** Pasted lyric lines, trimmed and capped. Never filled in by the studio: only what Ashish pastes. */
+export function cleanLyrics(raw: unknown): Lyrics {
+  const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const time = (v: unknown) => {
+    const n = Number(v);
+    return v == null || v === "" || !Number.isFinite(n) ? null : Math.round(Math.max(0, Math.min(3600, n)) * 100) / 100;
+  };
+  const lines = (Array.isArray(o.lines) ? o.lines : []).slice(0, 120).flatMap((l): LyricLine[] => {
+    if (!l || typeof l !== "object") return [];
+    const x = l as Record<string, unknown>;
+    const top = typeof x.top === "string" ? x.top.trim().slice(0, 200) : "";
+    const bottom = typeof x.bottom === "string" ? x.bottom.trim().slice(0, 200) : "";
+    if (!top && !bottom) return [];
+    const id = typeof x.id === "string" && /^[\w-]{1,40}$/.test(x.id) ? x.id : Math.random().toString(36).slice(2, 10);
+    return [{ id, top, bottom, start: time(x.start), end: time(x.end) }];
+  });
+  return { pos: o.pos === "low" ? "low" : "high", lines };
+}
+
 export async function loadEdit(clipId: string): Promise<Edit> {
   const r = await pool.query("select * from studio_edit where clip_id = $1", [clipId]);
   const e = r.rows[0];
-  return { clipId, trackId: e?.track_id ?? null, settings: cleanSettings(e?.settings) };
+  return { clipId, trackId: e?.track_id ?? null, settings: cleanSettings(e?.settings), lyrics: cleanLyrics(e?.lyrics) };
 }
 
 export async function loadExports(clipId: string): Promise<Export[]> {
   const r = await pool.query("select * from studio_export where clip_id = $1 order by created_at desc limit 20", [clipId]);
-  return r.rows.map((x): Export => ({ id: x.id, clipId: x.clip_id, withMusic: x.with_music, trackId: x.track_id, status: x.status, result: x.result, error: x.error, createdAt: iso(x.created_at)! }));
+  return r.rows.map((x): Export => ({ id: x.id, clipId: x.clip_id, withMusic: x.with_music, withLyrics: Array.isArray(x.lyrics?.lines) && x.lyrics.lines.length > 0, trackId: x.track_id, status: x.status, result: x.result, error: x.error, createdAt: iso(x.created_at)! }));
 }
 
 export function opts(raw: unknown): { label: string; value: string }[] {

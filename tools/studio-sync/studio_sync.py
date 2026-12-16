@@ -242,8 +242,55 @@ def jobs_and_videos(procs):
         note = f"{frames}/{planned} drawings · {animated}/{planned} shots animated" if planned else ""
         jobs.append({"id": name, "title": title, "stages": st, "note": note})
         if final:
-            videos.append({"id": name, "title": title, "length": ffprobe_len(final), "readyAt": dt.datetime.fromtimestamp(os.path.getmtime(final)).strftime("%b %d, %-I:%M %p")})
+            v = {"id": name, "title": title, "length": ffprobe_len(final), "readyAt": dt.datetime.fromtimestamp(os.path.getmtime(final)).strftime("%b %d, %-I:%M %p")}
+            v.update(post_info(jd))
+            videos.append(v)
     return jobs, videos
+
+
+def post_info(jd):
+    """Send-screen prefill from the job's post.json: {caption, hashtags (5), platforms}."""
+    try:
+        with open(os.path.join(jd, "post.json"), encoding="utf-8") as f:
+            p = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    out = {}
+    if isinstance(p.get("caption"), str):
+        out["caption"] = p["caption"]
+    if isinstance(p.get("hashtags"), list):
+        out["hashtags"] = [str(h) for h in p["hashtags"]][:5]
+    if isinstance(p.get("platforms"), list):
+        out["platforms"] = [str(x) for x in p["platforms"]][:4]
+    if isinstance(p.get("title"), str) and p["title"].strip():
+        out["title"] = p["title"].strip()
+    return out
+
+
+def push_songs(cfg, state):
+    """When a reel is FINAL and has song.json, line its song up in the Editor (YouTube link only).
+    The dashboard never overwrites an edit Ashish changed by hand. Retries every 5 minutes until it takes."""
+    done = state.setdefault("songs", {})
+    tried = state.setdefault("songs_tried", {})
+    for job in sorted(os.listdir(JOBS)):
+        jd = os.path.join(JOBS, job)
+        sp = os.path.join(jd, "song.json")
+        if not (os.path.exists(sp) and os.path.exists(os.path.join(jd, "FINAL"))):
+            continue
+        sig = str(int(os.path.getmtime(sp)))
+        if done.get(job) == sig or time.time() - tried.get(job, 0) < 300:
+            continue
+        tried[job] = time.time()
+        try:
+            with open(sp, encoding="utf-8") as f:
+                song = json.load(f)
+            song.setdefault("clipId", f"{job}/{job}.mp4")
+            url = cfg.get("STUDIO_URL", "https://faceless-studio-sand.vercel.app").rstrip("/") + "/api/worker/edit"
+            res = post(url, cfg["WORKER_TOKEN"], song)
+            done[job] = sig
+            log(f"song for {job}: {'lined up in the Editor' if res.get('applied') else 'kept the hand-made edit'}")
+        except Exception as e:  # endpoint not deployed yet, network, bad file: try again later
+            log(f"song for {job}: not yet ({e})")
 
 
 def find_codex(cfg):
@@ -393,6 +440,7 @@ def tick(cfg, state):
             codex_q.put((m, cfg))
     with open(os.path.join(HERE, "decisions.json"), "w") as f:
         json.dump({"videos": res.get("videos", []), "jobOrder": res.get("jobOrder", [])}, f, indent=1)
+    push_songs(cfg, state)
 
 
 # ---------------------------------------------------------------- clip uploads
@@ -669,6 +717,40 @@ def music_filter(st, dur, song_len, mix_original):
     return f, "[m]"
 
 
+LYRIC_FADE = 0.35
+
+
+def lyric_cards(lyrics, workdir):
+    """Renders each timed lyric line to a full-frame transparent PNG with macOS text (lyric_card.swift).
+    The words are only ever what Ashish pasted in the Editor. Returns [(png, start, end), ...]."""
+    lines = [l for l in (lyrics or {}).get("lines", []) if (l.get("top") or l.get("bottom")) and l.get("end", 0) > l.get("start", 0)]
+    if not lines:
+        return []
+    exe = os.path.join(HERE, "lyric_card")
+    src = os.path.join(HERE, "lyric_card.swift")
+    if not os.path.exists(exe) or os.path.getmtime(exe) < os.path.getmtime(src):
+        subprocess.run(["swiftc", "-O", src, "-o", exe], check=True, capture_output=True, timeout=600)
+    os.makedirs(workdir, exist_ok=True)
+    job = os.path.join(workdir, "job.json")
+    with open(job, "w", encoding="utf-8") as f:
+        json.dump({"pos": (lyrics or {}).get("pos", "high"), "lines": [{"top": l.get("top", ""), "bottom": l.get("bottom", "")} for l in lines]}, f, ensure_ascii=False)
+    subprocess.run([exe, job, workdir], check=True, capture_output=True, timeout=300)
+    return [(os.path.join(workdir, f"line_{i:03d}.png"), float(l["start"]), float(l["end"])) for i, l in enumerate(lines)]
+
+
+def lyric_filter(cards, first_input, dur):
+    """Overlays the cards on [0:v], each fading in and out over its own span. Output label [v]."""
+    parts, prev = [], "[0:v]"
+    for i, (_, a, b) in enumerate(cards):
+        a, b = max(0.0, a), min(dur, b)
+        fd = min(LYRIC_FADE, (b - a) / 2)
+        parts.append(f"[{first_input + i}:v]format=rgba,fade=t=in:st={a:.3f}:d={fd:.3f}:alpha=1,fade=t=out:st={b - fd:.3f}:d={fd:.3f}:alpha=1[l{i}]")
+        out = "[v]" if i == len(cards) - 1 else f"[v{i}]"
+        parts.append(f"{prev}[l{i}]overlay=0:0:enable='between(t,{a:.3f},{b:.3f})'{out}")
+        prev = out
+    return ";".join(parts)
+
+
 def render_export(cfg, x):
     clip = x["clipId"]
     src = os.path.join(JOBS, clip)
@@ -691,6 +773,25 @@ def render_export(cfg, x):
     else:
         out = os.path.join(outdir, f"{base}_nomusic_{stamp}.mp4")
         cmd = ["ffmpeg", "-y", "-v", "error", "-i", src, "-map", "0:v:0", "-map", "0:a?", "-c", "copy", "-movflags", "+faststart", out + ".tmp.mp4"]
+    cards = lyric_cards(x.get("lyrics"), os.path.join(outdir, f".lyrics_{stamp}")) if x.get("lyrics") else []
+    if cards:
+        # Burn the lyrics in: the video is re-encoded, the audio handled as above.
+        out = out.replace(".mp4", "_lyrics.mp4")
+        n_in = 2 if x.get("withMusic") else 1
+        pngs = []
+        for png, _, _ in cards:
+            pngs += ["-loop", "1", "-framerate", "30", "-t", f"{dur:.3f}", "-i", png]
+        vf = lyric_filter(cards, n_in, dur)
+        if x.get("withMusic"):
+            filt = filt + ";" + vf
+            amap = ["-map", label]
+        else:
+            filt = vf
+            amap = ["-map", "0:a?"]
+        cmd = ["ffmpeg", "-y", "-v", "error", "-i", src] + (["-i", song] if x.get("withMusic") else []) + pngs + [
+            "-filter_complex", filt, "-map", "[v]"] + amap + [
+            "-c:v", "libx264", "-crf", "16", "-preset", "medium", "-pix_fmt", "yuv420p", "-r", "30",
+            "-c:a", "aac", "-b:a", "192k", "-t", f"{dur:.3f}", "-movflags", "+faststart", out + ".tmp.mp4"]
     r = subprocess.run(cmd, capture_output=True, text=True, timeout=1800)
     if r.returncode != 0:
         raise ValueError("ffmpeg failed: " + (r.stderr.strip().splitlines() or ["unknown"])[-1][:300])

@@ -12,8 +12,9 @@ import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/field";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/components/ui/toast";
-import { addTrack, addYouTube, deleteTrack, getClips, getEditor, getExports, getTracks, requestExport, saveEdit } from "@/lib/studio/actions";
-import { DEFAULT_MUSIC, type Clip, type Export, type MusicSettings, type Track } from "@/lib/studio/types";
+import { addTrack, addYouTube, deleteTrack, getClips, getEditor, getExports, getTracks, requestExport, saveEdit, saveLyrics } from "@/lib/studio/actions";
+import { DEFAULT_MUSIC, EMPTY_LYRICS, timedLyrics, type Clip, type Export, type Lyrics, type MusicSettings, type Track } from "@/lib/studio/types";
+import { LyricOverlay, LyricsCard } from "./lyrics";
 import { clock, musicSpan, peaks, playMusic } from "./audio";
 import { loadYouTube } from "./yt";
 import { Input } from "@/components/ui/field";
@@ -51,6 +52,10 @@ export function Editor() {
   const [s, setS] = React.useState<MusicSettings>(DEFAULT_MUSIC);
   const [exports, setExports] = React.useState<Export[]>([]);
   const [ready, setReady] = React.useState(false); // edit loaded for this clip
+  const [lyrics, setLyrics] = React.useState<Lyrics>(EMPTY_LYRICS);
+  const [playing, setPlaying] = React.useState(false);
+  const now = React.useRef(0); // the playhead, for tapping lyric times
+  const onTime = React.useCallback((t: number) => { now.current = t; }, []);
 
   React.useEffect(() => {
     Promise.all([getClips(), getTracks()])
@@ -69,6 +74,7 @@ export function Editor() {
     getEditor(clip.id).then(({ edit, exports }) => {
       setTrackId(edit.trackId);
       setS(edit.settings);
+      setLyrics(edit.lyrics);
       setExports(exports);
       setReady(true);
     }).catch(() => {});
@@ -80,6 +86,11 @@ export function Editor() {
     const t = setTimeout(() => void saveEdit(clip.id, trackId, s).catch(() => {}), 600);
     return () => clearTimeout(t);
   }, [s, trackId, ready, clip]);
+  React.useEffect(() => {
+    if (!ready || !clip) return;
+    const t = setTimeout(() => void saveLyrics(clip.id, lyrics).catch(() => {}), 600);
+    return () => clearTimeout(t);
+  }, [lyrics, ready, clip]);
 
   // Watch exports while any is still rendering.
   React.useEffect(() => {
@@ -176,9 +187,10 @@ export function Editor() {
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="flex min-w-0 flex-col gap-4">
-          {clip ? <Stage key={clip.id} clip={clip} track={track} s={s} setS={setS} /> : <Card className="h-64 animate-pulse" />}
+          {clip ? <Stage key={clip.id} clip={clip} track={track} s={s} setS={setS} lyrics={lyrics} onTime={onTime} onPlayChange={setPlaying} /> : <Card className="h-64 animate-pulse" />}
+          {clip && ready ? <LyricsCard key={clip.id} lyrics={lyrics} setLyrics={setLyrics} now={now} playing={playing} /> : null}
           {clip ? (
-            <ExportCard clip={clip} track={track} exports={exports} onQueued={setExports} />
+            <ExportCard clip={clip} track={track} exports={exports} onQueued={setExports} timedLyrics={timedLyrics(lyrics.lines).length} />
           ) : null}
         </div>
 
@@ -268,7 +280,7 @@ function TrackRow({ t, on, onUse, onDelete }: { t: Track; on: boolean; onUse: ()
 
 // ------------------------------------------------------------------ preview + timeline
 
-function Stage({ clip, track, s, setS }: { clip: Clip; track: Track | null; s: MusicSettings; setS: React.Dispatch<React.SetStateAction<MusicSettings>> }) {
+function Stage({ clip, track, s, setS, lyrics, onTime, onPlayChange }: { clip: Clip; track: Track | null; s: MusicSettings; setS: React.Dispatch<React.SetStateAction<MusicSettings>>; lyrics: Lyrics; onTime: (t: number) => void; onPlayChange: (p: boolean) => void }) {
   const video = React.useRef<HTMLVideoElement>(null);
   const [videoUrl, setVideoUrl] = React.useState<string | null>(null);
   const [vProgress, setVProgress] = React.useState(0);
@@ -294,6 +306,8 @@ function Stage({ clip, track, s, setS }: { clip: Clip; track: Track | null; s: M
   }, [clip.src]);
 
   const audio = () => (ctx.current ??= new AudioContext());
+  React.useEffect(() => { onTime(t); }, [t, onTime]);
+  React.useEffect(() => { onPlayChange(playing); }, [playing, onPlayChange]);
 
   // Load and decode the chosen song.
   React.useEffect(() => {
@@ -418,7 +432,7 @@ function Stage({ clip, track, s, setS }: { clip: Clip; track: Track | null; s: M
   return (
     <Card className="flex flex-col gap-4 p-3 sm:p-4">
       <div className="grid gap-4 md:grid-cols-[minmax(0,240px)_minmax(0,1fr)]">
-        <div className="relative mx-auto aspect-[9/16] w-full max-w-60 overflow-hidden rounded-lg bg-black">
+        <div className="relative mx-auto aspect-[9/16] w-full max-w-60 overflow-hidden rounded-lg bg-black [container-type:inline-size]">
           {videoUrl ? (
             <video
               ref={video}
@@ -435,6 +449,7 @@ function Stage({ clip, track, s, setS }: { clip: Clip; track: Track | null; s: M
           ) : (
             <div className="absolute inset-0 grid place-items-center text-sm text-white/80"><span className="flex items-center gap-2"><Loader2 className="size-4 animate-spin" /> {Math.round(vProgress * 100)}%</span></div>
           )}
+          {videoUrl ? <LyricOverlay lyrics={lyrics} t={t} /> : null}
         </div>
 
         <div className="flex min-w-0 flex-col gap-4">
@@ -634,13 +649,14 @@ function Handle({ left, label, onPointerDown }: { left: number; label: string; o
 
 // ------------------------------------------------------------------ export
 
-function ExportCard({ clip, track, exports, onQueued }: { clip: Clip; track: Track | null; exports: Export[]; onQueued: (x: Export[]) => void }) {
+function ExportCard({ clip, track, exports, onQueued, timedLyrics: lyricCount }: { clip: Clip; track: Track | null; exports: Export[]; onQueued: (x: Export[]) => void; timedLyrics: number }) {
   const toast = useToast();
   const [busy, setBusy] = React.useState<boolean | null>(null);
+  const [withLyrics, setWithLyrics] = React.useState(true);
   const go = async (withMusic: boolean) => {
     setBusy(withMusic);
     try {
-      const r = await requestExport(clip.id, withMusic);
+      const r = await requestExport(clip.id, withMusic, withLyrics && lyricCount > 0);
       if (r.error || !r.exports) throw new Error(r.error ?? "Couldn't start the export");
       onQueued(r.exports);
       toast.success("Sent to your Mac to render");
@@ -656,6 +672,12 @@ function ExportCard({ clip, track, exports, onQueued }: { clip: Clip; track: Tra
         <div>
           <h2 className="text-sm font-medium">Export</h2>
           <p className="text-xs text-text-muted">Your Mac renders it at full quality and saves it in the job&apos;s exports folder.</p>
+          {lyricCount ? (
+            <label className="mt-1.5 flex items-center gap-2 text-xs">
+              <input type="checkbox" checked={withLyrics} onChange={(e) => setWithLyrics(e.target.checked)} className="accent-[var(--accent-9)]" />
+              Put the lyrics on the video ({lyricCount} timed {lyricCount === 1 ? "line" : "lines"})
+            </label>
+          ) : null}
         </div>
         <div className="flex gap-2">
           <Button variant="primary" onClick={() => go(true)} disabled={!track || !!track.youtubeId} title={track?.youtubeId ? "YouTube songs are only for lining up" : undefined} loading={busy === true}><Music className="size-3.5" /> With music</Button>
@@ -667,7 +689,7 @@ function ExportCard({ clip, track, exports, onQueued }: { clip: Clip; track: Tra
           {exports.map((e) => (
             <li key={e.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
               <Badge tone={STATUS[e.status][1]}>{STATUS[e.status][0]}</Badge>
-              <span className="text-text-muted">{e.withMusic ? "With music" : "Without music"} · {timeAgo(e.createdAt)}</span>
+              <span className="text-text-muted">{e.withMusic ? "With music" : "Without music"}{e.withLyrics ? " · lyrics" : ""} · {timeAgo(e.createdAt)}</span>
               {e.status === "running" || e.status === "queued" ? <Loader2 className="size-3.5 animate-spin text-text-faint" /> : null}
               {e.status === "error" ? <span className="w-full text-xs text-danger">{e.error}</span> : null}
               {e.status === "done" && e.result ? (
