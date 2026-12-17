@@ -1,6 +1,7 @@
 "use client";
 import * as React from "react";
-import { Hand, ListRestart, Pencil, Trash2, Type } from "lucide-react";
+import { Download, Hand, ListRestart, Pencil, Trash2, Type, Upload } from "lucide-react";
+import { parseCsv, toCsv } from "./lyrics-csv";
 import { cn } from "@/lib/utils";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -133,8 +134,22 @@ export function fillLines(existing: LyricLine[], pasted: LyricLine[]): LyricLine
   return out.concat(pasted.slice(existing.length));
 }
 
-export function LyricsCard({ lyrics, setLyrics, now, playing }: { lyrics: Lyrics; setLyrics: React.Dispatch<React.SetStateAction<Lyrics>>; now: React.RefObject<number>; playing: boolean }) {
+export function LyricsCard({ lyrics, setLyrics, now, playing, name }: { lyrics: Lyrics; setLyrics: React.Dispatch<React.SetStateAction<Lyrics>>; now: React.RefObject<number>; playing: boolean; name?: string }) {
   const [editingText, setEditing] = React.useState(false);
+  const [csvNote, setCsvNote] = React.useState<{ ok: boolean; text: string; errors: string[] } | null>(null);
+  const csvInput = React.useRef<HTMLInputElement>(null);
+  const downloadCsv = () => {
+    const blob = new Blob([toCsv(lyrics.lines)], { type: "text/csv;charset=utf-8" });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `${name || "lyrics"}-lyrics.csv`; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  };
+  const loadCsv = async (file: File) => {
+    const r = parseCsv(await file.text(), newId);
+    if (!r.lines.length) { setCsvNote({ ok: false, text: `Couldn't read ${file.name}.`, errors: r.errors.length ? r.errors : ["No rows with words or times."] }); return; }
+    setLyrics((x) => ({ ...x, lines: r.lines }));
+    setEditing(false);
+    setCsvNote({ ok: !r.errors.length, text: `Loaded ${r.lines.length} lines from ${file.name}: ${r.filled} with words, ${r.timed} timed${r.timed < r.lines.length ? " (tap T for the rest)" : ""}.`, errors: r.errors });
+  };
   const [text, setText] = React.useState("");
   const editing = editingText || lyrics.lines.length === 0;
 
@@ -173,7 +188,11 @@ export function LyricsCard({ lyrics, setLyrics, now, playing }: { lyrics: Lyrics
   }, [tap, endHere]);
 
   return (
-    <Card className="flex flex-col gap-3 p-4">
+    <Card
+      className="flex flex-col gap-3 p-4"
+      onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); e.stopPropagation(); } }}
+      onDrop={(e) => { const f = e.dataTransfer.files?.[0]; if (f && /\.(csv|txt)$/i.test(f.name)) { e.preventDefault(); e.stopPropagation(); void loadCsv(f); } }}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="flex items-center gap-1.5 text-sm font-medium"><Type className="size-3.5" /> Lyrics on screen</h2>
@@ -181,6 +200,10 @@ export function LyricsCard({ lyrics, setLyrics, now, playing }: { lyrics: Lyrics
             ? "These lines are already timed to the song. Paste the words into each numbered line (or all at once with Paste all), and the English below if needed."
             : "Paste the lyrics and the English yourself, then tap along to time them. They only go on the video when you export with lyrics."}</p>
         </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+        <Button size="sm" variant="ghost" onClick={downloadCsv} title="A spreadsheet of the lines with their times: fill in the words and upload it back"><Download className="size-3.5" /> CSV</Button>
+        <Button size="sm" variant="ghost" onClick={() => csvInput.current?.click()}><Upload className="size-3.5" /> Upload CSV</Button>
+        <input ref={csvInput} type="file" accept=".csv,text/csv,text/plain" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void loadCsv(f); e.target.value = ""; }} />
         <div className="flex items-center gap-1 rounded-md bg-control p-0.5 text-xs">
           {(["high", "low"] as const).map((p) => (
             <button key={p} type="button" onClick={() => setLyrics((x) => ({ ...x, pos: p }))} className={cn("rounded px-2 py-1", lyrics.pos === p ? "bg-surface text-text shadow-sm" : "text-text-muted")}>
@@ -188,7 +211,14 @@ export function LyricsCard({ lyrics, setLyrics, now, playing }: { lyrics: Lyrics
             </button>
           ))}
         </div>
+        </div>
       </div>
+      {csvNote ? (
+        <div className={cn("rounded-md px-3 py-2 text-xs", csvNote.ok ? "bg-accent-subtle text-accent-text" : "bg-danger/10 text-danger")}>
+          {csvNote.text}
+          {csvNote.errors.length ? <ul className="mt-1 list-disc pl-4 text-danger">{csvNote.errors.slice(0, 6).map((e) => <li key={e}>{e}</li>)}{csvNote.errors.length > 6 ? <li>…and {csvNote.errors.length - 6} more</li> : null}</ul> : null}
+        </div>
+      ) : null}
 
       {editing ? (
         <div className="flex flex-col gap-2">

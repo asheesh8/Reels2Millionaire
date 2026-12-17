@@ -188,7 +188,7 @@ export function Editor() {
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="flex min-w-0 flex-col gap-4">
           {clip ? <Stage key={clip.id} clip={clip} track={track} s={s} setS={setS} lyrics={lyrics} onTime={onTime} onPlayChange={setPlaying} /> : <Card className="h-64 animate-pulse" />}
-          {clip && ready ? <LyricsCard key={clip.id} lyrics={lyrics} setLyrics={setLyrics} now={now} playing={playing} /> : null}
+          {clip && ready ? <LyricsCard key={clip.id} lyrics={lyrics} setLyrics={setLyrics} now={now} playing={playing} name={clip.jobId} /> : null}
           {clip ? (
             <ExportCard clip={clip} track={track} exports={exports} onQueued={setExports} timedLyrics={timedLyrics(lyrics.lines).filter((l) => l.top || l.bottom).length} />
           ) : null}
