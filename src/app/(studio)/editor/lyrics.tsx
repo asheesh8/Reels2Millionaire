@@ -7,29 +7,90 @@ import { Button } from "@/components/ui/button";
 import { timedLyrics, type LyricLine, type Lyrics } from "@/lib/studio/types";
 import { clock } from "./audio";
 
-/** Same look as the Mac's export: native-script line on top, English in smaller italics below. */
-export const LYRIC_TOP_FONT = 'Baskerville, "Kohinoor Devanagari", "ITF Devanagari", "Noto Serif Devanagari", Georgia, serif';
-export const LYRIC_BOTTOM_FONT = 'Georgia, "Times New Roman", serif';
-const FADE = 0.35;
+/**
+ * Glow Lyrics: the same look and maths as the Mac's export renderer (tools/studio-sync/lyric_glow.swift).
+ * Sizes are in container units of the 1080-wide video (1cqw = 10.8px): lyric 84px, English 44px, 14px gap.
+ * Fonts: Baloo 2 / Poppins when present, otherwise the rounded and geometric faces every Mac has.
+ */
+export const LYRIC_TOP_FONT = '"Baloo 2", "Arial Rounded MT Bold", "Kohinoor Devanagari", "Noto Sans Devanagari", sans-serif';
+export const LYRIC_BOTTOM_FONT = 'Poppins, "Avenir Next", "Helvetica Neue", sans-serif';
+const ENTER = 0.3, EXIT = 0.35, EN_DELAY = 0.35, EN_DUR = 0.45;
+const ease = (x: number) => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3);
+const px = (v: number) => `${(v / 10.8).toFixed(3)}cqw`;
+/** Word start times spread evenly over the first 70% of the line, at most 0.38 s apart (same as wordStarts in lyric_glow.swift). */
+export function wordStarts(n: number, s: number, e: number) {
+  const step = Math.min(0.38, (0.7 * (e - s)) / Math.max(n, 1));
+  return Array.from({ length: n }, (_, i) => s + i * step);
+}
+/** The glow stack; k breathes 0.9-1.0 and is boosted while a word is entering. */
+export function glowShadow(k: number, tint: [number, number, number]) {
+  const [r, g, b] = tint;
+  return [
+    `0 0 ${px(8)} rgba(255,255,255,${Math.min(1, 0.95 * k)})`,
+    `0 0 ${px(22)} rgba(255,236,210,${Math.min(1, 0.8 * k)})`,
+    `0 0 ${px(48)} rgba(${r},${g},${b},${Math.min(1, 0.6 * k)})`,
+    `0 ${px(4)} ${px(14)} rgba(90,25,45,.55)`,
+    `0 ${px(1)} ${px(3)} rgba(90,25,45,.5)`,
+  ].join(", ");
+}
 
-/** Shows the line under the playhead over the video preview. Sizes are in container units so it matches 1080x1920. */
+/** Shows the line under the playhead over the video preview, words easing in one by one. */
 export function LyricOverlay({ lyrics, t }: { lyrics: Lyrics; t: number }) {
-  const lines = React.useMemo(() => timedLyrics(lyrics.lines), [lyrics.lines]);
-  const l = lines.find((x) => t >= x.start && t < x.end);
-  if (!l) return null;
-  const opacity = Math.max(0, Math.min(1, (t - l.start) / FADE, (l.end - t) / FADE));
+  const lines = React.useMemo(() => timedLyrics(lyrics.lines).filter((l) => l.top || l.bottom), [lyrics.lines]);
+  const live = lines.filter((x) => t >= x.start && t < x.end + EXIT);
+  if (!live.length) return null;
+  const tint = lyrics.tint ?? [255, 170, 120];
+  const k = 0.9 + 0.1 * Math.sin(t * 2.2);
   return (
-    <div
-      className="pointer-events-none absolute inset-x-[7%] flex flex-col items-center gap-[0.8cqw] text-center"
-      style={{ opacity, [lyrics.pos === "low" ? "bottom" : "top"]: lyrics.pos === "low" ? "22%" : "12%" }}
-    >
-      {l.top ? (
-        <span style={{ fontFamily: LYRIC_TOP_FONT, fontWeight: 600, fontSize: "5.4cqw", lineHeight: 1.25, color: "#FFF6E5", textShadow: "0 0.2cqw 1cqw rgba(0,0,0,.7), 0 0 0.3cqw rgba(0,0,0,.6)" }}>{l.top}</span>
-      ) : null}
-      {l.bottom ? (
-        <span style={{ fontFamily: LYRIC_BOTTOM_FONT, fontStyle: "italic", fontSize: "3.7cqw", lineHeight: 1.3, color: "#F6DFB2", textShadow: "0 0.2cqw 0.9cqw rgba(0,0,0,.75), 0 0 0.3cqw rgba(0,0,0,.6)" }}>{l.bottom}</span>
-      ) : null}
-    </div>
+    <>
+      {live.map((l) => {
+        const x = Math.min(1, Math.max(0, (t - l.end) / EXIT));
+        const words = l.top.split(" ").filter(Boolean);
+        const starts = wordStarts(words.length, l.start, l.end);
+        const q2 = ease((t - l.start - EN_DELAY) / EN_DUR);
+        return (
+          <div
+            key={l.id}
+            className="pointer-events-none absolute flex flex-col items-center text-center text-white"
+            style={{
+              left: "11%", right: "11%", gap: px(14),
+              [lyrics.pos === "low" ? "bottom" : "top"]: lyrics.pos === "low" ? "22%" : "12%",
+              opacity: 1 - x, filter: x > 0 ? `blur(${px(8 * x)})` : undefined, transform: `translateY(-${px(12 * x)})`,
+            }}
+          >
+            {words.length ? (
+              <div style={{ fontFamily: LYRIC_TOP_FONT, fontWeight: 800, fontSize: px(84), lineHeight: 1.18 }}>
+                {words.map((w, i) => {
+                  const p = (t - starts[i]) / ENTER;
+                  const q = ease(p);
+                  return (
+                    <React.Fragment key={i}>
+                      {i ? " " : null}
+                      <span
+                        style={{
+                          display: "inline-block", opacity: q,
+                          filter: q < 1 ? `blur(${px(8 * (1 - q))})` : undefined,
+                          transform: `translateY(${px(14 * (1 - q))}) scale(${0.9 + 0.1 * q})`,
+                          textShadow: glowShadow(k * (1 + 0.6 * (1 - q)), tint),
+                        }}
+                      >{w}</span>
+                    </React.Fragment>
+                  );
+                })}
+              </div>
+            ) : null}
+            {l.bottom ? (
+              <div
+                style={{
+                  fontFamily: LYRIC_BOTTOM_FONT, fontWeight: 600, fontSize: px(44), lineHeight: 1.25, opacity: 0.95 * q2,
+                  filter: q2 < 1 ? `blur(${px(6 * (1 - q2))})` : undefined, textShadow: glowShadow(k * 0.7, tint),
+                }}
+              >{l.bottom}</div>
+            ) : null}
+          </div>
+        );
+      })}
+    </>
   );
 }
 
@@ -63,7 +124,14 @@ export function parseLyrics(text: string): LyricLine[] {
   });
 }
 
-const serialize = (lines: LyricLine[]) => lines.map((l) => (l.bottom ? `${l.top}\n${l.bottom}` : l.top)).join("\n\n");
+const serialize = (lines: LyricLine[]) => lines.filter((l) => l.top || l.bottom).map((l) => (l.bottom ? `${l.top}\n${l.bottom}` : l.top)).join("\n\n");
+
+/** Pasted lines fill the existing lines in order and keep their timing (the studio pre-times empty slots); extras are added untimed. */
+export function fillLines(existing: LyricLine[], pasted: LyricLine[]): LyricLine[] {
+  if (!existing.some((l) => l.start != null)) return pasted;
+  const out = existing.map((l, i) => (pasted[i] ? { ...l, top: pasted[i].top, bottom: pasted[i].bottom } : l));
+  return out.concat(pasted.slice(existing.length));
+}
 
 export function LyricsCard({ lyrics, setLyrics, now, playing }: { lyrics: Lyrics; setLyrics: React.Dispatch<React.SetStateAction<Lyrics>>; now: React.RefObject<number>; playing: boolean }) {
   const [editingText, setEditing] = React.useState(false);
@@ -109,7 +177,9 @@ export function LyricsCard({ lyrics, setLyrics, now, playing }: { lyrics: Lyrics
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="flex items-center gap-1.5 text-sm font-medium"><Type className="size-3.5" /> Lyrics on screen</h2>
-          <p className="text-xs text-text-muted">Paste the lyrics and the English yourself, then tap along to time them. They only go on the video when you export with lyrics.</p>
+          <p className="text-xs text-text-muted">{lines.length && lines.every((l) => l.start != null) && lines.some((l) => !l.top && !l.bottom)
+            ? "These lines are already timed to the song. Paste the words into each numbered line (or all at once with Paste all), and the English below if needed."
+            : "Paste the lyrics and the English yourself, then tap along to time them. They only go on the video when you export with lyrics."}</p>
         </div>
         <div className="flex items-center gap-1 rounded-md bg-control p-0.5 text-xs">
           {(["high", "low"] as const).map((p) => (
@@ -131,7 +201,7 @@ export function LyricsCard({ lyrics, setLyrics, now, playing }: { lyrics: Lyrics
             style={{ fontFamily: LYRIC_TOP_FONT }}
           />
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="primary" disabled={!text.trim()} onClick={() => { setLyrics((x) => ({ ...x, lines: parseLyrics(text) })); setEditing(false); }}>Use these lines</Button>
+            <Button size="sm" variant="primary" disabled={!text.trim()} onClick={() => { setLyrics((x) => ({ ...x, lines: fillLines(x.lines, parseLyrics(text)) })); setEditing(false); }}>{lines.some((l) => l.start != null) ? "Fill the timed lines" : "Use these lines"}</Button>
             {lines.length ? <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>Cancel</Button> : null}
           </div>
         </div>
@@ -141,7 +211,7 @@ export function LyricsCard({ lyrics, setLyrics, now, playing }: { lyrics: Lyrics
             <Button size="sm" variant="primary" onClick={tap} disabled={nextUntimed < 0}><Hand className="size-3.5" /> {nextUntimed < 0 ? "All lines timed" : `Tap line ${nextUntimed + 1} (T)`}</Button>
             <Button size="sm" onClick={endHere}>End line here (E)</Button>
             <Button size="sm" variant="ghost" onClick={() => setLyrics((x) => ({ ...x, lines: x.lines.map((l) => ({ ...l, start: null, end: null })) }))}><ListRestart className="size-3.5" /> Clear times</Button>
-            <Button size="sm" variant="ghost" onClick={() => { setText(serialize(lines)); setEditing(true); }}><Pencil className="size-3.5" /> Edit text</Button>
+            <Button size="sm" variant="ghost" onClick={() => { setText(serialize(lines)); setEditing(true); }}><Pencil className="size-3.5" /> {lines.some((l) => l.top || l.bottom) ? "Edit text" : "Paste all"}</Button>
             <span className="text-xs text-text-faint">{playing ? "Tap as each line starts." : "Play the video, then tap as each line starts."}</span>
           </div>
           <ol className="flex max-h-80 flex-col divide-y divide-border overflow-y-auto rounded-md border border-border text-sm">
@@ -149,8 +219,8 @@ export function LyricsCard({ lyrics, setLyrics, now, playing }: { lyrics: Lyrics
               <li key={l.id} className={cn("flex items-start gap-2 px-2 py-1.5", i === nextUntimed && "bg-accent-subtle")}>
                 <span className="w-5 shrink-0 pt-1 text-right font-mono text-[11px] text-text-faint">{i + 1}</span>
                 <div className="flex min-w-0 flex-1 flex-col">
-                  <input value={l.top} onChange={(e) => patch(l.id, { top: e.target.value })} aria-label={`Line ${i + 1}`} className="bg-transparent outline-none" style={{ fontFamily: LYRIC_TOP_FONT }} />
-                  <input value={l.bottom} onChange={(e) => patch(l.id, { bottom: e.target.value })} aria-label={`Line ${i + 1} English`} placeholder="English" className="bg-transparent text-xs italic text-text-muted outline-none" />
+                  <input value={l.top} onChange={(e) => patch(l.id, { top: e.target.value })} aria-label={`Line ${i + 1}`} placeholder={`Line ${i + 1}: paste the words`} className="bg-transparent outline-none placeholder:text-text-faint" style={{ fontFamily: LYRIC_TOP_FONT }} />
+                  <input value={l.bottom} onChange={(e) => patch(l.id, { bottom: e.target.value })} aria-label={`Line ${i + 1} English`} placeholder="English (if the song isn't in English)" className="bg-transparent text-xs italic text-text-muted outline-none placeholder:text-text-faint" />
                 </div>
                 <button type="button" onClick={() => patch(l.id, { start: at() })} title="Start at the playhead" className="shrink-0 rounded px-1.5 py-0.5 font-mono text-[11px] text-text-muted hover:bg-surface-hover">
                   {l.start != null ? clock(l.start) : "set"}

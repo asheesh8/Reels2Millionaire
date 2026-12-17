@@ -140,7 +140,7 @@ export const DEFAULT_MUSIC: MusicSettings = { songAt0: 0, musicIn: 0, musicOut: 
 /** One on-screen lyric: the original line on top, the English below. Times are seconds of the video. */
 export type LyricLine = { id: string; top: string; bottom: string; start: number | null; end: number | null };
 /** "high" sits in the calm top third, "low" just above the app buttons. */
-export type Lyrics = { pos: "high" | "low"; lines: LyricLine[] };
+export type Lyrics = { pos: "high" | "low"; lines: LyricLine[]; /** glow colour from the reel palette, default warm sunset */ tint?: [number, number, number] };
 export const EMPTY_LYRICS: Lyrics = { pos: "high", lines: [] };
 /** Timed lines in order, each ending at its own end, else when the next starts (at most 8 s, 4 s for the last). */
 export function timedLyrics(lines: LyricLine[]) {

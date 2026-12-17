@@ -165,7 +165,7 @@ export async function saveLyrics(clipId: string, lyrics: unknown) {
 export async function requestExport(clipId: string, withMusic: boolean, withLyrics = false): Promise<{ exports?: Export[]; error?: string }> {
   await requireOwner();
   const e = await loadEdit(clipId);
-  const timed = timedLyrics(e.lyrics.lines);
+  const timed = timedLyrics(e.lyrics.lines).filter((l) => l.top || l.bottom);
   if (withLyrics && !timed.length) return { error: "Time at least one lyric line first (play the video and tap)." };
   if (withMusic && !e.trackId) return { error: "Pick a song first" };
   if (withMusic) {
@@ -179,7 +179,7 @@ export async function requestExport(clipId: string, withMusic: boolean, withLyri
     withMusic,
     withMusic ? e.trackId : null,
     JSON.stringify(e.settings),
-    withLyrics ? JSON.stringify({ pos: e.lyrics.pos, lines }) : null,
+    withLyrics ? JSON.stringify({ pos: e.lyrics.pos, tint: e.lyrics.tint, lines }) : null,
   ]);
   return { exports: await loadExports(clipId) };
 }

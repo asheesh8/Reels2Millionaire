@@ -751,6 +751,25 @@ def lyric_filter(cards, first_input, dur):
     return ";".join(parts)
 
 
+def lyric_glow_frames(lyrics, workdir, dur):
+    """Glow Lyrics: renders one transparent PNG per video frame with lyric_glow.swift (same look as the Editor preview).
+    Words are only ever what Ashish pasted. Returns the ffmpeg input pattern, or None when there is nothing to draw."""
+    lines = [l for l in (lyrics or {}).get("lines", []) if (l.get("top") or l.get("bottom")) and float(l.get("end", 0)) > float(l.get("start", 0))]
+    if not lines:
+        return None
+    exe = os.path.join(HERE, "lyric_glow")
+    src = os.path.join(HERE, "lyric_glow.swift")
+    if not os.path.exists(exe) or os.path.getmtime(exe) < os.path.getmtime(src):
+        subprocess.run(["swiftc", "-O", src, "-o", exe], check=True, capture_output=True, timeout=900)
+    os.makedirs(workdir, exist_ok=True)
+    job = os.path.join(workdir, "job.json")
+    with open(job, "w", encoding="utf-8") as f:
+        json.dump({"fps": 30, "duration": dur, "pos": (lyrics or {}).get("pos", "high"), "tint": (lyrics or {}).get("tint") or [255, 170, 120],
+                   "lines": [{"top": l.get("top", ""), "bottom": l.get("bottom", ""), "start": float(l["start"]), "end": float(l["end"])} for l in lines]}, f, ensure_ascii=False)
+    subprocess.run([exe, job, workdir], check=True, capture_output=True, timeout=3600)
+    return os.path.join(workdir, "f%05d.png")
+
+
 def render_export(cfg, x):
     clip = x["clipId"]
     src = os.path.join(JOBS, clip)
@@ -773,15 +792,13 @@ def render_export(cfg, x):
     else:
         out = os.path.join(outdir, f"{base}_nomusic_{stamp}.mp4")
         cmd = ["ffmpeg", "-y", "-v", "error", "-i", src, "-map", "0:v:0", "-map", "0:a?", "-c", "copy", "-movflags", "+faststart", out + ".tmp.mp4"]
-    cards = lyric_cards(x.get("lyrics"), os.path.join(outdir, f".lyrics_{stamp}")) if x.get("lyrics") else []
-    if cards:
-        # Burn the lyrics in: the video is re-encoded, the audio handled as above.
+    seq = lyric_glow_frames(x.get("lyrics"), os.path.join(outdir, f".lyrics_{stamp}"), dur) if x.get("lyrics") else None
+    if seq:
+        # Burn the glow lyrics in: the video is re-encoded, the audio handled as above.
         out = out.replace(".mp4", "_lyrics.mp4")
         n_in = 2 if x.get("withMusic") else 1
-        pngs = []
-        for png, _, _ in cards:
-            pngs += ["-loop", "1", "-framerate", "30", "-t", f"{dur:.3f}", "-i", png]
-        vf = lyric_filter(cards, n_in, dur)
+        pngs = ["-framerate", "30", "-i", seq]
+        vf = f"[0:v][{n_in}:v]overlay=0:0:shortest=0[v]"
         if x.get("withMusic"):
             filt = filt + ";" + vf
             amap = ["-map", label]

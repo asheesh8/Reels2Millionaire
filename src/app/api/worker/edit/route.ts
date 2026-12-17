@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import { ensureDb, pool } from "@/lib/auth/server";
-import { cleanSettings } from "@/lib/studio/data";
+import { cleanLyrics, cleanSettings } from "@/lib/studio/data";
 import { workerAuthorized } from "@/lib/studio/worker-auth";
 
 /**
- * POST /api/worker/edit  { clipId, youtubeId, name, settings }
+ * POST /api/worker/edit  { clipId, youtubeId, name, settings, lyricSlots?: { pos, tint?, lines: [{ start, end }] } }
  * The Mac lines up a finished reel's song in the Editor (YouTube link only, never the audio file).
  * Same Bearer WORKER_TOKEN. Never overwrites an edit Ashish made or changed by hand:
  * it only writes when the clip has no edit yet, or the current one was also set by the worker.
@@ -37,5 +37,21 @@ export async function POST(req: Request) {
      where studio_edit.set_by = 'worker'`,
     [clipId, trackId, JSON.stringify(cleanSettings(b.settings))],
   );
-  return NextResponse.json({ ok: true, applied: r.rowCount === 1, trackId });
+  // Optional pre-timed lyric slots: timing only, never words (Ashish pastes those in the Editor).
+  // Set only when the clip has no lyric lines yet, so nothing he typed is ever replaced.
+  let slots = false;
+  if (b.lyricSlots && typeof b.lyricSlots === "object") {
+    const raw = b.lyricSlots as { pos?: unknown; tint?: unknown; lines?: unknown };
+    const lines = (Array.isArray(raw.lines) ? raw.lines : []).map((l) => ({ ...(l as object), top: "", bottom: "" }));
+    const ly = cleanLyrics({ pos: raw.pos, tint: raw.tint, lines });
+    if (ly.lines.length) {
+      const q = await pool.query(
+        `update studio_edit set lyrics = $2, updated_at = now()
+         where clip_id = $1 and coalesce(jsonb_array_length(lyrics->'lines'), 0) = 0`,
+        [clipId, JSON.stringify(ly)],
+      );
+      slots = q.rowCount === 1;
+    }
+  }
+  return NextResponse.json({ ok: true, applied: r.rowCount === 1, slots, trackId });
 }

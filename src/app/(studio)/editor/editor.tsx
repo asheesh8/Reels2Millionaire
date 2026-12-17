@@ -190,7 +190,7 @@ export function Editor() {
           {clip ? <Stage key={clip.id} clip={clip} track={track} s={s} setS={setS} lyrics={lyrics} onTime={onTime} onPlayChange={setPlaying} /> : <Card className="h-64 animate-pulse" />}
           {clip && ready ? <LyricsCard key={clip.id} lyrics={lyrics} setLyrics={setLyrics} now={now} playing={playing} /> : null}
           {clip ? (
-            <ExportCard clip={clip} track={track} exports={exports} onQueued={setExports} timedLyrics={timedLyrics(lyrics.lines).length} />
+            <ExportCard clip={clip} track={track} exports={exports} onQueued={setExports} timedLyrics={timedLyrics(lyrics.lines).filter((l) => l.top || l.bottom).length} />
           ) : null}
         </div>
 

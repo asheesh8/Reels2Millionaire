@@ -106,11 +106,14 @@ export function cleanLyrics(raw: unknown): Lyrics {
     const x = l as Record<string, unknown>;
     const top = typeof x.top === "string" ? x.top.trim().slice(0, 200) : "";
     const bottom = typeof x.bottom === "string" ? x.bottom.trim().slice(0, 200) : "";
-    if (!top && !bottom) return [];
+    const start = time(x.start);
+    if (!top && !bottom && start == null) return []; // an empty line is kept only as a pre-timed slot
     const id = typeof x.id === "string" && /^[\w-]{1,40}$/.test(x.id) ? x.id : Math.random().toString(36).slice(2, 10);
-    return [{ id, top, bottom, start: time(x.start), end: time(x.end) }];
+    return [{ id, top, bottom, start, end: time(x.end) }];
   });
-  return { pos: o.pos === "low" ? "low" : "high", lines };
+  const tint = Array.isArray(o.tint) && o.tint.length === 3 && o.tint.every((v) => Number.isFinite(Number(v)))
+    ? (o.tint.map((v) => Math.max(0, Math.min(255, Math.round(Number(v))))) as [number, number, number]) : undefined;
+  return { pos: o.pos === "low" ? "low" : "high", lines, ...(tint ? { tint } : {}) };
 }
 
 export async function loadEdit(clipId: string): Promise<Edit> {
