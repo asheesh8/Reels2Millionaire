@@ -37,10 +37,10 @@ export function VideoPlayer({ src, poster, className }: { src?: string; poster?:
       <button type="button" onClick={() => { setOn(true); setUrl(src); }} aria-label="Play" className={cn("group relative aspect-[9/16] overflow-hidden rounded-lg bg-black", className)}>
         {poster ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={poster} alt="" className="size-full object-cover opacity-90 transition-opacity group-hover:opacity-100" />
+          <img src={poster} alt="" className="size-full object-cover opacity-90 transition-[opacity,transform] duration-500 group-hover:scale-[1.03] group-hover:opacity-100" />
         ) : null}
         <span className="absolute inset-0 grid place-items-center">
-          <span className="grid size-14 place-items-center rounded-full bg-white/90 text-black shadow-lg transition-transform group-hover:scale-105"><Play className="ml-0.5 size-6 fill-current" /></span>
+          <span className="grid size-16 place-items-center rounded-full bg-white/90 text-black shadow-[0_0_30px_rgba(255,255,255,.45)] backdrop-blur transition-transform duration-300 group-hover:scale-110"><Play className="ml-0.5 size-6 fill-current" /></span>
         </span>
       </button>
     );

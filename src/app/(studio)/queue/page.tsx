@@ -23,7 +23,11 @@ export default function Queue() {
   const sentBack = state.videos.filter((v) => v.status === "redo");
   return (
     <>
-      <PageHeader title="Review queue" description="Watch each finished video. Approve it to post, or send it back with a note. Nothing posts until you approve." />
+      <PageHeader
+        title="Review queue"
+        description="Watch each finished video. Approve it to post, or send it back with a note. Nothing posts until you approve."
+        actions={review.length ? <span className="rounded-full bg-accent px-3 py-1 text-sm font-semibold text-on-accent shadow-[0_0_16px_var(--accent-9)]">{review.length} to watch</span> : null}
+      />
       {!loaded ? (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{[0, 1].map((i) => <Card key={i} className="h-[420px] animate-pulse" />)}</div>
       ) : review.length ? (
@@ -76,7 +80,7 @@ function ReviewCard({ video: v }: { video: Video }) {
   };
 
   return (
-    <Card className="flex flex-col gap-3 p-3">
+    <Card className="rise-in flex flex-col gap-3 p-3 transition-shadow hover:shadow-[0_0_28px_color-mix(in_oklab,var(--accent-9)_18%,transparent)]">
       <VideoPlayer src={v.fileUrl} poster={v.poster} className="w-full" />
       <div className="flex flex-col gap-2 px-1">
         <div className="flex items-center gap-2">
@@ -114,7 +118,7 @@ function ReviewCard({ video: v }: { video: Video }) {
         </div>
       ) : (
         <div className="flex gap-2">
-          <Button variant="primary" size="lg" className="flex-1" onClick={() => { dispatch({ type: "approve", id: v.id }); toast.success("Approved. Now give it a day in Schedule."); }}>
+          <Button variant="primary" size="lg" className="neon flex-1" onClick={() => { dispatch({ type: "approve", id: v.id }); toast.success("Approved. Now give it a day in Schedule."); }}>
             <Check /> Approve
           </Button>
           <Button size="lg" onClick={() => setRedo(true)}><RotateCcw /> Redo</Button>

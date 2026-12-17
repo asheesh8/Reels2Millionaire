@@ -230,19 +230,24 @@ export function Editor() {
     <>
       <PageHeader title="Editor" description="Pick a finished video. Add a song, line up the hook, add lyrics, then export." />
       {clips.length ? (
-        <div className="-mx-1 mb-4 flex gap-2 overflow-x-auto px-1 pb-1" role="tablist" aria-label="Finished videos">
+        <div className="-mx-1 mb-5 flex gap-3 overflow-x-auto px-1 pb-2 pt-1" role="tablist" aria-label="Finished videos">
           {clips.map((c) => {
             const on = c.id === clip?.id;
+            const n = reelNo(c.jobId);
+            const title = studio.videos.find((v) => v.id === c.jobId)?.title;
             return (
-              <button key={c.id} type="button" role="tab" aria-selected={on} onClick={() => router.replace(`/editor?clip=${encodeURIComponent(c.id)}`)}
-                className={cn("flex w-28 shrink-0 flex-col gap-1.5 rounded-lg p-1.5 text-left transition-colors", on ? "bg-accent-subtle ring-1 ring-accent" : "hover:bg-surface-hover")}>
-                <div className="aspect-[9/16] w-full overflow-hidden rounded-md bg-black/80">
-                  {c.poster ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={c.poster} alt="" loading="lazy" className="size-full object-cover" />
-                  ) : <div className="grid size-full place-items-center text-white/50"><Play className="size-4" /></div>}
-                </div>
-                <span className={cn("line-clamp-2 text-xs leading-snug", on ? "font-medium text-text" : "text-text-muted")}>{nameOf(c)}</span>
+              <button key={c.id} type="button" role="tab" aria-selected={on} aria-label={nameOf(c)} onClick={() => router.replace(`/editor?clip=${encodeURIComponent(c.id)}`)}
+                className={cn("group relative aspect-[9/16] w-24 shrink-0 overflow-hidden rounded-lg bg-black/80 text-left transition-[transform,box-shadow] duration-300 sm:w-28",
+                  on ? "ring-2 ring-accent shadow-[0_0_24px_color-mix(in_oklab,var(--accent-9)_55%,transparent)]" : "opacity-80 hover:-translate-y-0.5 hover:opacity-100")}>
+                {c.poster ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={c.poster} alt="" loading="lazy" className="absolute inset-0 size-full object-cover transition-transform duration-500 group-hover:scale-105" />
+                ) : <Play className="absolute inset-0 m-auto size-4 text-white/50" />}
+                <span className="absolute inset-x-0 bottom-0 flex flex-col bg-gradient-to-t from-black/85 via-black/50 to-transparent px-2 pb-2 pt-8 text-white">
+                  <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-white/70">{Number.isFinite(n) ? `Reel ${n}` : c.jobId}</span>
+                  {title && !/^full video \d+$/i.test(title) ? <span className="line-clamp-2 text-xs font-medium leading-snug">{title}</span> : null}
+                </span>
+                {on ? <span className="absolute right-1.5 top-1.5 size-2 rounded-full bg-accent shadow-[0_0_10px_var(--accent-9)]" /> : null}
               </button>
             );
           })}
@@ -261,7 +266,7 @@ export function Editor() {
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="flex min-w-0 flex-col gap-4">
           {clip ? <Stage key={clip.id} clip={clip} track={track} s={s} setS={setS} lyrics={lyrics} onTime={onTime} onPlayChange={setPlaying} /> : <Card className="h-64 animate-pulse" />}
-          {clip && ready ? <LyricsCard key={clip.id} lyrics={lyrics} setLyrics={setLyrics} now={now} playing={playing} name={clip.jobId} reel={nameOf(clip)} note={csvNote} onCsv={(f) => void importCsv(f)} /> : null}
+          {clip && ready ? <LyricsCard key={`lyrics-${clip.id}`} lyrics={lyrics} setLyrics={setLyrics} now={now} playing={playing} name={clip.jobId} reel={nameOf(clip)} note={csvNote} onCsv={(f) => void importCsv(f)} /> : null}
           {clip ? (
             <ExportCard clip={clip} track={track} exports={exports} onQueued={setExports} timedLyrics={timedLyrics(lyrics.lines).filter((l) => l.top || l.bottom).length} />
           ) : null}

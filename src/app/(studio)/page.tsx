@@ -49,7 +49,7 @@ export default function Overview() {
     <>
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <Mono>{format(new Date(), "EEEE, MMMM d")}</Mono>
+          <Mono>{hour === null ? "\u00a0" : format(new Date(), "EEEE, MMMM d")}</Mono>
           <h1 className="glow-text mt-1.5 font-serif text-[40px] leading-[1.05] sm:text-display">{greet}, Ashish.</h1>
           <p className="mt-1.5 text-md text-text-muted">{review.length ? `${review.length} video${review.length > 1 ? "s" : ""} waiting on you. About ${review.length * 2} minutes.` : state.channels.length ? "Nothing waiting on you. The Mac takes it from here." : "Nothing waiting on you right now."}</p>
         </div>
@@ -66,7 +66,7 @@ export default function Overview() {
       </div>
       <p className="mb-3 flex items-center gap-1.5 text-xs text-text-faint"><LayoutGrid className="size-3.5" /> Drag a panel by its handle to move it.</p>
 
-      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+      <DndContext id="overview" sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
         <SortableContext items={state.widgets} strategy={rectSortingStrategy}>
           <div className="grid grid-cols-1 gap-3 lg:grid-flow-row-dense lg:grid-cols-6">
             {state.widgets.map((w) => (
@@ -108,7 +108,7 @@ function WidgetBody({ id }: { id: WidgetKey }) {
         {review.map((v) => (
           <Link key={v.id} href="/queue" className="flex flex-wrap items-center gap-3 border-t border-border py-2.5 text-sm hover:text-accent-text">
             <span className="font-mono text-[11px] tracking-wider text-text-faint">REVIEW</span>
-            <span className="min-w-0 flex-1 truncate">{ch(v.channelId).name} · {v.title}</span>
+            <span className="min-w-0 flex-1 truncate">{state.channels.some((c) => c.id === v.channelId) ? `${ch(v.channelId).name} · ` : ""}{v.title}</span>
             <span className="text-xs text-accent-text">Ready since {v.readyAt}</span>
             <ArrowRight className="size-4 text-text-faint" />
           </Link>
@@ -116,7 +116,7 @@ function WidgetBody({ id }: { id: WidgetKey }) {
         {unscheduled.map((v) => (
           <Link key={v.id} href="/schedule" className="flex flex-wrap items-center gap-3 border-t border-border py-2.5 text-sm hover:text-accent-text">
             <span className="font-mono text-[11px] tracking-wider text-text-faint">SCHEDULE</span>
-            <span className="min-w-0 flex-1 truncate">{ch(v.channelId).name} · {v.title}</span>
+            <span className="min-w-0 flex-1 truncate">{state.channels.some((c) => c.id === v.channelId) ? `${ch(v.channelId).name} · ` : ""}{v.title}</span>
             <span className="text-xs text-accent-text">Approved, needs a day</span>
             <ArrowRight className="size-4 text-text-faint" />
           </Link>
@@ -134,7 +134,7 @@ function WidgetBody({ id }: { id: WidgetKey }) {
           <div className="flex gap-3 overflow-x-auto pb-1">
             {done.map((v) => (
               <Link key={v.id} href={v.status === "review" ? "/queue" : v.clipId ? `/editor?clip=${encodeURIComponent(v.clipId)}` : "/queue"} className="group flex w-24 shrink-0 flex-col gap-1.5">
-                <div className="relative aspect-[9/16] overflow-hidden rounded-md bg-black/80">
+                <div className="relative aspect-[9/16] overflow-hidden rounded-md bg-black/80 transition-shadow duration-300 group-hover:shadow-[0_0_20px_color-mix(in_oklab,var(--accent-9)_45%,transparent)]">
                   {v.poster ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={v.poster} alt="" loading="lazy" className="size-full object-cover transition-transform duration-300 group-hover:scale-105" />

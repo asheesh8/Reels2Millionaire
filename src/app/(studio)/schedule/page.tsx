@@ -50,7 +50,7 @@ export default function Schedule() {
   return (
     <>
       <PageHeader title="Schedule" description="Drag approved videos onto a day. Drop on a full day to swap, or drag back to the tray to unschedule. One video a day per channel; an empty day means nothing good enough was ready." />
-      <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={onStart} onDragEnd={onEnd} onDragCancel={() => setDragging(null)}>
+      <DndContext id="schedule" sensors={sensors} collisionDetection={pointerWithin} onDragStart={onStart} onDragEnd={onEnd} onDragCancel={() => setDragging(null)}>
         <div className="flex flex-col gap-3 2xl:flex-row">
           <Tray videos={tray} locked={locked} channels={state.channels} />
           <Card className="min-w-0 flex-1 overflow-x-auto p-4">

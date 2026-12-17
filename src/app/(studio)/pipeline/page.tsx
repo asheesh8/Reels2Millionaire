@@ -30,7 +30,7 @@ export default function Pipeline() {
           <Mono>Video</Mono>
           {STAGES.map((s) => <Mono key={s} className="text-center">{s}</Mono>)}
         </div>
-        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onEnd} modifiers={[restrictToVerticalAxis]}>
+        <DndContext id="pipeline" sensors={sensors} collisionDetection={closestCenter} onDragEnd={onEnd} modifiers={[restrictToVerticalAxis]}>
           <SortableContext items={state.jobs.map((j) => j.id)} strategy={verticalListSortingStrategy}>
             <ol className="mt-2 grid min-w-[900px] gap-2">
               {state.jobs.map((j, i) => <Row key={j.id} job={j} index={i} />)}
