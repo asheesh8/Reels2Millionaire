@@ -9,26 +9,28 @@ import { CSS } from "@dnd-kit/utilities";
 import { cn } from "@/lib/utils";
 import { Card } from "@/components/ui/card";
 import { buttonClass } from "@/components/ui/button";
-import { Empty } from "@/components/ui/empty";
 import { ChannelMark, DragHandle, Mono, useDragSensors } from "@/components/studio/bits";
 import { useStudio, useChannelOf } from "@/lib/studio/store";
 import { STAGES, type WidgetKey } from "@/lib/studio/types";
 
 const SPAN: Record<WidgetKey, string> = {
   waiting: "lg:col-span-6",
-  kpis: "lg:col-span-6",
-  momentum: "lg:col-span-4",
-  sources: "lg:col-span-2",
+  latest: "lg:col-span-6",
   tonight: "lg:col-span-3",
   upnext: "lg:col-span-3",
 };
 const TITLE: Record<WidgetKey, string> = {
   waiting: "Waiting on you",
-  kpis: "Key numbers",
-  momentum: "Views momentum",
-  sources: "Where views come from",
-  tonight: "Tonight on your Mac",
+  latest: "Finished videos",
+  tonight: "Being made now",
   upnext: "Up next",
+};
+
+const STATUS: Partial<Record<string, [string, string]>> = {
+  review: ["To review", "bg-accent text-on-accent"],
+  approved: ["Approved", "bg-success text-white"],
+  redo: ["Redo", "bg-warning text-black"],
+  posted: ["Posted", "bg-black/70 text-white"],
 };
 
 export default function Overview() {
@@ -47,9 +49,9 @@ export default function Overview() {
     <>
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <Mono>{format(new Date(), "EEEE, MMMM d")}</Mono>
+          <Mono>{hour === null ? "\u00a0" : format(new Date(), "EEEE, MMMM d")}</Mono>
           <h1 className="glow-text mt-1.5 font-serif text-[40px] leading-[1.05] sm:text-display">{greet}, Ashish.</h1>
-          <p className="mt-1.5 text-md text-text-muted">{review.length ? `${review.length} video${review.length > 1 ? "s" : ""} waiting on you. About ${review.length * 2} minutes.` : state.channels.length ? "Nothing waiting on you. The Mac takes it from here." : "Fresh start. Connect your first channel to get going."}</p>
+          <p className="mt-1.5 text-md text-text-muted">{review.length ? `${review.length} video${review.length > 1 ? "s" : ""} waiting on you. About ${review.length * 2} minutes.` : state.channels.length ? "Nothing waiting on you. The Mac takes it from here." : "Nothing waiting on you right now."}</p>
         </div>
         <div className="flex gap-2">
           <button onClick={() => dispatch({ type: "resetLayout" })} className={buttonClass("ghost", "lg")} title="Put the widgets back in their first order">
@@ -62,9 +64,9 @@ export default function Overview() {
           ) : null}
         </div>
       </div>
-      <p className="mb-3 flex items-center gap-1.5 text-xs text-text-faint"><LayoutGrid className="size-3.5" /> Drag any panel by its handle to rearrange your dashboard. It remembers.</p>
+      <p className="mb-3 flex items-center gap-1.5 text-xs text-text-faint"><LayoutGrid className="size-3.5" /> Drag a panel by its handle to move it.</p>
 
-      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+      <DndContext id="overview" sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
         <SortableContext items={state.widgets} strategy={rectSortingStrategy}>
           <div className="grid grid-cols-1 gap-3 lg:grid-flow-row-dense lg:grid-cols-6">
             {state.widgets.map((w) => (
@@ -106,7 +108,7 @@ function WidgetBody({ id }: { id: WidgetKey }) {
         {review.map((v) => (
           <Link key={v.id} href="/queue" className="flex flex-wrap items-center gap-3 border-t border-border py-2.5 text-sm hover:text-accent-text">
             <span className="font-mono text-[11px] tracking-wider text-text-faint">REVIEW</span>
-            <span className="min-w-0 flex-1 truncate">{ch(v.channelId).name} · {v.title}</span>
+            <span className="min-w-0 flex-1 truncate">{state.channels.some((c) => c.id === v.channelId) ? `${ch(v.channelId).name} · ` : ""}{v.title}</span>
             <span className="text-xs text-accent-text">Ready since {v.readyAt}</span>
             <ArrowRight className="size-4 text-text-faint" />
           </Link>
@@ -114,7 +116,7 @@ function WidgetBody({ id }: { id: WidgetKey }) {
         {unscheduled.map((v) => (
           <Link key={v.id} href="/schedule" className="flex flex-wrap items-center gap-3 border-t border-border py-2.5 text-sm hover:text-accent-text">
             <span className="font-mono text-[11px] tracking-wider text-text-faint">SCHEDULE</span>
-            <span className="min-w-0 flex-1 truncate">{ch(v.channelId).name} · {v.title}</span>
+            <span className="min-w-0 flex-1 truncate">{state.channels.some((c) => c.id === v.channelId) ? `${ch(v.channelId).name} · ` : ""}{v.title}</span>
             <span className="text-xs text-accent-text">Approved, needs a day</span>
             <ArrowRight className="size-4 text-text-faint" />
           </Link>
@@ -123,35 +125,29 @@ function WidgetBody({ id }: { id: WidgetKey }) {
     );
   }
 
-  if (id === "kpis") {
+  if (id === "latest") {
+    const done = state.videos.slice(0, 8);
     return (
-      <div className="grid grid-cols-2 gap-3 pr-0 lg:grid-cols-4">
-        {["Views · 7 days", "Followers", "Est. payout", "Posting streak"].map((label) => (
-          <Card key={label} className="flex flex-col gap-1 px-4 py-3.5">
-            <Mono>{label}</Mono>
-            <div className="font-mono text-2xl text-text-faint">—</div>
-            <div className="text-xs text-text-faint">No data yet</div>
-          </Card>
-        ))}
-      </div>
-    );
-  }
-
-  if (id === "momentum") {
-    return (
-      <Card className="h-full px-5 py-4">
-        <div className="pr-8 text-sm font-semibold">Views momentum</div>
-        <div className="mb-2 text-xs text-text-muted">All channels, all platforms, last 30 days</div>
-        <Empty className="h-[220px] py-6" title="No views yet" body="This fills in once your accounts are connected." />
-      </Card>
-    );
-  }
-
-  if (id === "sources") {
-    return (
-      <Card className="h-full px-5 py-4">
-        <div className="mb-4 pr-8 text-sm font-semibold">Where views come from</div>
-        <Empty className="py-6" title="Nothing yet" />
+      <Card className="px-5 py-4">
+        <div className="mb-3 pr-8 text-sm font-semibold">Finished videos</div>
+        {done.length ? (
+          <div className="flex gap-3 overflow-x-auto pb-1">
+            {done.map((v) => (
+              <Link key={v.id} href={v.status === "review" ? "/queue" : v.clipId ? `/editor?clip=${encodeURIComponent(v.clipId)}` : "/queue"} className="group flex w-24 shrink-0 flex-col gap-1.5">
+                <div className="relative aspect-[9/16] overflow-hidden rounded-md bg-black/80 transition-shadow duration-300 group-hover:shadow-[0_0_20px_color-mix(in_oklab,var(--accent-9)_45%,transparent)]">
+                  {v.poster ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={v.poster} alt="" loading="lazy" className="size-full object-cover transition-transform duration-300 group-hover:scale-105" />
+                  ) : null}
+                  <span className={cn("absolute left-1 top-1 rounded-sm px-1 text-[10px] font-medium", STATUS[v.status]?.[1])}>{STATUS[v.status]?.[0] ?? v.status}</span>
+                </div>
+                <span className="line-clamp-2 text-xs leading-snug text-text-muted group-hover:text-text">{v.title}</span>
+              </Link>
+            ))}
+          </div>
+        ) : (
+          <p className="text-sm text-text-muted">No finished videos yet. They show up here when the team marks one final.</p>
+        )}
       </Card>
     );
   }
@@ -159,8 +155,8 @@ function WidgetBody({ id }: { id: WidgetKey }) {
   if (id === "tonight") {
     return (
       <Card className="h-full px-5 py-4">
-        <div className="mb-3 pr-8 text-sm font-semibold">Tonight on your Mac</div>
-        {state.jobs.length === 0 ? <p className="text-sm text-text-muted">Nothing queued for tonight.</p> : null}
+        <div className="mb-3 pr-8 text-sm font-semibold">Being made now</div>
+        {state.jobs.length === 0 ? <p className="text-sm text-text-muted">Nothing being made right now.</p> : null}
         <ul className="grid gap-2.5">
           {state.jobs.map((j) => {
             const done = j.stages.filter((s) => s === "done").length;
@@ -176,7 +172,7 @@ function WidgetBody({ id }: { id: WidgetKey }) {
             );
           })}
         </ul>
-        <Link href="/pipeline" className="mt-3 inline-flex items-center gap-1 text-xs text-accent-text hover:underline">Change tonight's order <ArrowRight className="size-3" /></Link>
+        <Link href="/pipeline" className="mt-3 inline-flex items-center gap-1 text-xs text-accent-text hover:underline">Change the order <ArrowRight className="size-3" /></Link>
       </Card>
     );
   }

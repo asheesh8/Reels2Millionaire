@@ -8,6 +8,7 @@ import { Empty } from "@/components/ui/empty";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/field";
+import { useToast } from "@/components/ui/toast";
 import { Mono } from "@/components/studio/bits";
 import { getTeam, sendToAgent } from "@/lib/studio/actions";
 import type { Agent, RoomMessage } from "@/lib/studio/types";
@@ -26,6 +27,7 @@ export default function Team() {
   const [who, setWho] = React.useState<string>("team");
   const [text, setText] = React.useState("");
   const [busy, setBusy] = React.useState(false);
+  const toast = useToast();
   const end = React.useRef<HTMLDivElement>(null);
   const [waitingSince, setWaitingSince] = React.useState<number | null>(null);
 
@@ -55,17 +57,24 @@ export default function Team() {
 
   async function post(body: string, to: string, choice?: { messageId: string }) {
     setBusy(true);
-    await sendToAgent(to, body, choice).catch(() => {});
+    try {
+      await sendToAgent(to, body, choice);
+    } catch {
+      setBusy(false);
+      toast.error("Couldn't send that. Try again.");
+      return false;
+    }
     setBusy(false);
     setWaitingSince(Date.now());
     pull();
+    return true;
   }
   async function send(e: React.FormEvent) {
     e.preventDefault();
     if (!text.trim()) return;
     const body = text;
     setText("");
-    await post(body, who);
+    if (!(await post(body, who))) setText(body);
   }
 
   const current = agents.find((a) => a.id === who);

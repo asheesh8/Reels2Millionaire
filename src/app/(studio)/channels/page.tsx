@@ -3,7 +3,6 @@ import * as React from "react";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Empty } from "@/components/ui/empty";
 import { ChannelMark } from "@/components/studio/bits";
 import { useStudio } from "@/lib/studio/store";
@@ -39,7 +38,7 @@ export default function Channels() {
                 <div key={p.key} className="flex items-center gap-3 border-t border-border py-2.5 text-sm">
                   <span className="flex-1">{p.label}</span>
                   {s === "off" ? (
-                    <Button variant="primary" size="sm">Connect</Button>
+                    <Badge tone="neutral" title="Posting from the studio isn't switched on yet">Not connected</Badge>
                   ) : (
                     <Badge tone={STATE[s].tone} title={STATE[s].why || undefined}>{STATE[s].label}</Badge>
                   )}

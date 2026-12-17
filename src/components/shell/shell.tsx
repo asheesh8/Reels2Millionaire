@@ -2,22 +2,23 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, CalendarDays, Clapperboard, Film, Home, Music, Inbox, KeyRound, LogOut, MoreHorizontal, Search, Users, Workflow, X } from "lucide-react";
+import { BarChart3, CalendarDays, Clapperboard, Film, Home, Music, Inbox, KeyRound, LogOut, MoreHorizontal, Users, Workflow, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { Avatar } from "@/components/ui/avatar";
-import { useStudio } from "@/lib/studio/store";
+import { SAVE_FAILED, useStudio } from "@/lib/studio/store";
+import { useToast } from "@/components/ui/toast";
 
 type NavItem = { href: string; label: string; icon: LucideIcon; dock?: boolean };
 const NAV: NavItem[] = [
   { href: "/", label: "Overview", icon: Home, dock: true },
   { href: "/queue", label: "Review queue", icon: Inbox, dock: true },
-  { href: "/clips", label: "Clips", icon: Film, dock: true },
-  { href: "/editor", label: "Editor", icon: Music },
-  { href: "/team", label: "Team", icon: Users, dock: true },
-  { href: "/pipeline", label: "Pipeline", icon: Workflow },
+  { href: "/editor", label: "Editor", icon: Music, dock: true },
   { href: "/schedule", label: "Schedule", icon: CalendarDays },
+  { href: "/team", label: "Team", icon: Users, dock: true },
+  { href: "/clips", label: "Clips", icon: Film },
+  { href: "/pipeline", label: "Pipeline", icon: Workflow },
   { href: "/analytics", label: "Analytics", icon: BarChart3 },
   { href: "/channels", label: "Channels", icon: Clapperboard },
 ];
@@ -29,6 +30,12 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const inReview = state.videos.filter((v) => v.status === "review").length;
   const active = (href: string) => (href === "/" ? path === "/" : path.startsWith(href));
   const current = NAV.find((n) => active(n.href));
+  const toast = useToast();
+  React.useEffect(() => {
+    const on = () => toast.error("Couldn't save that. Check your connection and try again.");
+    window.addEventListener(SAVE_FAILED, on);
+    return () => window.removeEventListener(SAVE_FAILED, on);
+  }, [toast]);
 
   const link = (n: NavItem) => {
     const on = active(n.href);
@@ -58,9 +65,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
           <span className="truncate text-sm font-semibold">Faceless Studio</span>
         </div>
         <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-3 pb-3 pt-3" aria-label="Studio">
-          <div className="px-2.5 pb-1 pt-1 font-mono text-[10px] uppercase tracking-[0.1em] text-text-faint">Main navigation</div>
+          <div className="px-2.5 pb-1 pt-1 font-mono text-[10px] uppercase tracking-[0.1em] text-text-faint">Studio</div>
           {NAV.map(link)}
-          <div className="mt-auto px-2.5 pb-1 pt-6 font-mono text-[10px] uppercase tracking-[0.1em] text-text-faint">Studio</div>
+          <div className="mt-auto px-2.5 pb-1 pt-6 font-mono text-[10px] uppercase tracking-[0.1em] text-text-faint">Account</div>
           <ThemeToggle row />
           <AccountLinks />
         </nav>
@@ -72,7 +79,6 @@ export function Shell({ children }: { children: React.ReactNode }) {
               <div className="truncate text-[11px] text-text-faint">Owner · {state.channels.length ? `${state.channels.length} channel${state.channels.length > 1 ? "s" : ""}` : "no channels yet"}</div>
             </div>
           </div>
-          <div className="px-1 pt-2.5 text-[11px] text-text-faint">Built on the Arkitech design system</div>
         </div>
       </aside>
 
@@ -87,11 +93,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <span className="text-text-faint">/</span>
             <span className="font-medium text-text">{current?.label ?? "Overview"}</span>
           </nav>
-          <div className="hidden min-w-0 flex-1 justify-center md:flex">
-            <div className="flex w-full max-w-md items-center gap-2 rounded-md border border-input bg-control px-3 py-1.5 text-sm text-text-faint">
-              <Search className="size-4" /> Search videos, channels, stories…
-            </div>
-          </div>
+          <div className="flex-1" />
           <WorkerPill />
           <ThemeToggle className="hidden md:block" />
         </header>
@@ -151,7 +153,7 @@ function WorkerPill() {
   const { state } = useStudio();
   const seen = state.worker?.lastSeen ? Date.now() - Date.parse(state.worker.lastSeen) < 120_000 : false;
   return (
-    <Link href="/team" className={cn("ml-auto hidden items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium sm:inline-flex md:ml-0", seen ? "bg-success-subtle text-success" : "bg-control text-text-muted")}>
+    <Link href="/team" className={cn("inline-flex max-w-[60vw] items-center gap-1.5 truncate rounded-full px-2.5 py-1 text-xs font-medium", seen ? "bg-success-subtle text-success" : "bg-control text-text-muted")}>
       <span className={cn("size-1.5 rounded-full", seen ? "bg-success" : "bg-text-faint")} />
       {seen ? `Mac · ${state.worker?.detail || "online"}` : "Mac · not connected"}
     </Link>

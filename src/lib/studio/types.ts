@@ -42,6 +42,10 @@ export type Video = {
   readyAt: string;
   /** Where the finished file can be watched, once uploaded. */
   fileUrl?: string;
+  /** A still of the finished video, once uploaded. */
+  poster?: string;
+  /** The finished video's clip id, for opening it in the Editor. */
+  clipId?: string;
 };
 
 export type StageState = "done" | "running" | "waiting" | "flag";
@@ -55,7 +59,7 @@ export type Job = {
   note?: string;
 };
 
-export type WidgetKey = "waiting" | "kpis" | "momentum" | "sources" | "tonight" | "upnext";
+export type WidgetKey = "waiting" | "latest" | "tonight" | "upnext";
 
 export type StudioState = {
   channels: Channel[];

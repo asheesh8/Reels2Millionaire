@@ -3,7 +3,7 @@ import * as React from "react";
 import { arrayMove } from "@dnd-kit/sortable";
 import { emptyState } from "./initial";
 import { getStudio, saveJobOrder, saveVideos } from "./actions";
-import { STUDIO_CHANNEL, type StudioState, type WidgetKey } from "./types";
+import { STUDIO_CHANNEL, type StudioState, type Video, type WidgetKey } from "./types";
 
 /**
  * One client store for the whole studio. Channels, videos and jobs come from
@@ -62,17 +62,44 @@ function reducer(s: StudioState, a: Action): StudioState {
   }
 }
 
-/** Saves whatever a user action changed (video decisions, tonight's order). */
-function persist(before: StudioState, after: StudioState) {
+/** Tells the page (as a toast) when a decision couldn't be saved. */
+export const SAVE_FAILED = "studio:save-failed";
+const failed = () => window.dispatchEvent(new Event(SAVE_FAILED));
+
+/** Videos changed here in the last few seconds: a refresh that raced the save must not undo the tap. */
+const pending = new Map<string, { status: Video["status"]; slot: string | null; until: number }>();
+
+/** Saves whatever a user action changed (video decisions, tonight's order). Returns false if the save failed. */
+async function persist(before: StudioState, after: StudioState) {
   const changed = after.videos
     .filter((v) => {
       const b = before.videos.find((x) => x.id === v.id);
       return b && (b.status !== v.status || b.slot !== v.slot);
     })
     .map((v) => ({ id: v.id, status: v.status, slot: v.slot }));
-  if (changed.length) void saveVideos(changed).catch(() => {});
+  const jobs: Promise<unknown>[] = [];
+  if (changed.length) {
+    for (const c of changed) pending.set(c.id, { status: c.status, slot: c.slot, until: Date.now() + 20_000 });
+    jobs.push(saveVideos(changed));
+  }
   const order = after.jobs.map((j) => j.id);
-  if (order.join() !== before.jobs.map((j) => j.id).join()) void saveJobOrder(order).catch(() => {});
+  if (order.join() !== before.jobs.map((j) => j.id).join()) jobs.push(saveJobOrder(order));
+  try {
+    await Promise.all(jobs);
+    return true;
+  } catch {
+    for (const c of changed) pending.delete(c.id);
+    failed();
+    return false;
+  }
+}
+
+/** Keeps taps that are still being saved on top of what the database said. */
+function withPending(d: Partial<StudioState>): Partial<StudioState> {
+  if (!d.videos || !pending.size) return d;
+  const now = Date.now();
+  for (const [id, p] of pending) if (p.until < now) pending.delete(id);
+  return { ...d, videos: d.videos.map((v) => (pending.has(v.id) ? { ...v, status: pending.get(v.id)!.status, slot: pending.get(v.id)!.slot } : v)) };
 }
 
 type Ctx = { state: StudioState; dispatch: (a: Action) => void; loaded: boolean };
@@ -85,7 +112,13 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
   ref.current = state;
 
   const dispatch = React.useCallback((a: Action) => {
-    if (a.type !== "load" && a.type !== "moveWidget" && a.type !== "resetLayout") persist(ref.current, reducer(ref.current, a));
+    if (a.type !== "load" && a.type !== "moveWidget" && a.type !== "resetLayout") {
+      const before = ref.current;
+      void persist(before, reducer(before, a)).then((ok) => {
+        // Put the screen back to what is really saved.
+        if (!ok) getStudio().then((d) => rawDispatch({ type: "load", state: d })).catch(() => {});
+      });
+    }
     rawDispatch(a);
   }, []);
 
@@ -105,7 +138,7 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
     const pull = () =>
       getStudio()
         .then((d) => {
-          if (!stop) rawDispatch({ type: "load", state: d });
+          if (!stop) rawDispatch({ type: "load", state: withPending(d) });
         })
         .catch(() => {})
         .finally(() => !stop && setLoaded(true));
