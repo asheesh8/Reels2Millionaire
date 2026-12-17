@@ -5,5 +5,5 @@ import type { StudioState } from "./types";
  * once real accounts are connected and the Mac starts sending videos.
  */
 export function emptyState(): StudioState {
-  return { channels: [], videos: [], jobs: [], widgets: ["waiting", "kpis", "momentum", "sources", "tonight", "upnext"] };
+  return { channels: [], videos: [], jobs: [], widgets: ["waiting", "latest", "tonight", "upnext"] };
 }

@@ -60,7 +60,7 @@ export default function Clips() {
 
   return (
     <>
-      <PageHeader title="Clips" description="Every shot and full video shows up here the moment it renders. Scrub, step frame by frame, slow it down." />
+      <PageHeader title="Clips" description="Every shot and full video, the moment it renders. Scrub, step frame by frame, slow it down." />
       {loaded && clips.length === 0 ? (
         <Card><Empty icon={Film} title="No clips yet" body="When your Mac or Kaggle finishes a shot, the sync app uploads a copy and it appears here within a minute." /></Card>
       ) : (
@@ -86,7 +86,7 @@ export default function Clips() {
                   Keys: Space play · ← → one frame · Shift+← → one second · J slow-mo · , . speed
                 </p>
                 <div className="flex flex-wrap gap-3 text-xs">
-                  {!current.id.includes("/exports/") ? <Link href={`/editor?clip=${encodeURIComponent(current.id)}`} className="flex items-center gap-1 text-accent-text hover:underline"><Music className="size-3" /> Add music</Link> : null}
+                  {current.kind === "video" && !current.id.includes("/exports/") ? <Link href={`/editor?clip=${encodeURIComponent(current.id)}`} className="flex items-center gap-1 text-accent-text hover:underline"><Music className="size-3" /> Song and lyrics</Link> : null}
                   <a href={`${current.src}&dl=1`} className="flex items-center gap-1 text-accent-text hover:underline"><Download className="size-3" /> Download</a>
                 </div>
                 <p className="text-xs text-text-faint">This is a lighter web copy. The full quality file stays on your Mac.</p>

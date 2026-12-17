@@ -1,7 +1,8 @@
 "use client";
 import * as React from "react";
-import { Download, Hand, ListRestart, Pencil, Trash2, Type, Upload } from "lucide-react";
-import { parseCsv, toCsv } from "./lyrics-csv";
+import { ClipboardPaste, Download, FileSpreadsheet, Hand, ListRestart, Pencil, Trash2, Type } from "lucide-react";
+import { toCsv } from "./lyrics-csv";
+import type { CsvNote } from "./editor";
 import { cn } from "@/lib/utils";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -134,24 +135,20 @@ export function fillLines(existing: LyricLine[], pasted: LyricLine[]): LyricLine
   return out.concat(pasted.slice(existing.length));
 }
 
-export function LyricsCard({ lyrics, setLyrics, now, playing, name }: { lyrics: Lyrics; setLyrics: React.Dispatch<React.SetStateAction<Lyrics>>; now: React.RefObject<number>; playing: boolean; name?: string }) {
-  const [editingText, setEditing] = React.useState(false);
-  const [csvNote, setCsvNote] = React.useState<{ ok: boolean; text: string; errors: string[] } | null>(null);
+export function LyricsCard({ lyrics, setLyrics, now, playing, name, reel, note: csvNote, onCsv }: { lyrics: Lyrics; setLyrics: React.Dispatch<React.SetStateAction<Lyrics>>; now: React.RefObject<number>; playing: boolean; name?: string; reel: string; note: CsvNote | null; onCsv: (files: File[]) => void }) {
+  const [pasting, setPasting] = React.useState(false);
+  const [over, setOver] = React.useState(false);
   const csvInput = React.useRef<HTMLInputElement>(null);
   const downloadCsv = () => {
     const blob = new Blob([toCsv(lyrics.lines)], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `${name || "lyrics"}-lyrics.csv`; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   };
-  const loadCsv = async (file: File) => {
-    const r = parseCsv(await file.text(), newId);
-    if (!r.lines.length) { setCsvNote({ ok: false, text: `Couldn't read ${file.name}.`, errors: r.errors.length ? r.errors : ["No rows with words or times."] }); return; }
-    setLyrics((x) => ({ ...x, lines: r.lines }));
-    setEditing(false);
-    setCsvNote({ ok: !r.errors.length, text: `Loaded ${r.lines.length} lines from ${file.name}: ${r.filled} with words, ${r.timed} timed${r.timed < r.lines.length ? " (tap T for the rest)" : ""}.`, errors: r.errors });
-  };
   const [text, setText] = React.useState("");
-  const editing = editingText || lyrics.lines.length === 0;
+  const editing = pasting;
+  const setEditing = setPasting;
+  const hasWords = lyrics.lines.some((l) => l.top || l.bottom);
+  const pick = (list: FileList | null | undefined) => { const f = Array.from(list ?? []); if (f.length) { setPasting(false); onCsv(f); } };
 
   const lines = lyrics.lines;
   const nextUntimed = lines.findIndex((l) => l.start == null);
@@ -188,31 +185,59 @@ export function LyricsCard({ lyrics, setLyrics, now, playing, name }: { lyrics: 
   }, [tap, endHere]);
 
   return (
-    <Card
-      className="flex flex-col gap-3 p-4"
-      onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); e.stopPropagation(); } }}
-      onDrop={(e) => { const f = e.dataTransfer.files?.[0]; if (f && /\.(csv|txt)$/i.test(f.name)) { e.preventDefault(); e.stopPropagation(); void loadCsv(f); } }}
-    >
+    <Card className="flex flex-col gap-3 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="flex items-center gap-1.5 text-sm font-medium"><Type className="size-3.5" /> Lyrics on screen</h2>
-          <p className="text-xs text-text-muted">{lines.length && lines.every((l) => l.start != null) && lines.some((l) => !l.top && !l.bottom)
-            ? "These lines are already timed to the song. Paste the words into each numbered line (or all at once with Paste all), and the English below if needed."
-            : "Paste the lyrics and the English yourself, then tap along to time them. They only go on the video when you export with lyrics."}</p>
+          <p className="text-xs text-text-muted">For {reel}. They only go on the video when you export with lyrics.</p>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5">
-        <Button size="sm" variant="ghost" onClick={downloadCsv} title="A spreadsheet of the lines with their times: fill in the words and upload it back"><Download className="size-3.5" /> CSV</Button>
-        <Button size="sm" variant="ghost" onClick={() => csvInput.current?.click()}><Upload className="size-3.5" /> Upload CSV</Button>
-        <input ref={csvInput} type="file" accept=".csv,text/csv,text/plain" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void loadCsv(f); e.target.value = ""; }} />
-        <div className="flex items-center gap-1 rounded-md bg-control p-0.5 text-xs">
+        <div className="flex items-center gap-1 rounded-md bg-control p-0.5 text-xs" aria-label="Where the lyrics sit">
           {(["high", "low"] as const).map((p) => (
             <button key={p} type="button" onClick={() => setLyrics((x) => ({ ...x, pos: p }))} className={cn("rounded px-2 py-1", lyrics.pos === p ? "bg-surface text-text shadow-sm" : "text-text-muted")}>
               {p === "high" ? "Top" : "Bottom"}
             </button>
           ))}
         </div>
-        </div>
       </div>
+
+      <input ref={csvInput} type="file" accept=".csv,text/csv,text/plain" multiple hidden onChange={(e) => { pick(e.target.files); e.target.value = ""; }} />
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={() => csvInput.current?.click()}
+        onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); csvInput.current?.click(); } }}
+        onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); e.stopPropagation(); setOver(true); } }}
+        onDragLeave={() => setOver(false)}
+        onDrop={(e) => { e.preventDefault(); e.stopPropagation(); setOver(false); pick(e.dataTransfer.files); }}
+        className={cn(
+          "flex cursor-pointer flex-col items-center gap-1.5 rounded-lg border-2 border-dashed px-4 text-center transition-colors",
+          hasWords ? "py-3" : "py-6",
+          over ? "border-accent bg-accent-subtle" : "border-border hover:border-accent hover:bg-surface-hover",
+        )}
+      >
+        <FileSpreadsheet className={cn("text-accent", hasWords ? "size-5" : "size-7")} />
+        <div className="text-sm font-medium">{hasWords ? "Drop a new CSV here to replace these lyrics" : "Drop this reel's lyrics CSV here"}</div>
+        <div className="text-xs text-text-muted">or click to pick the file. You can drop all your reel CSVs at once.</div>
+      </div>
+
+      {!hasWords ? (
+        <ol className="grid gap-2 text-sm sm:grid-cols-3">
+          <li className="flex flex-col gap-1.5 rounded-md bg-control px-3 py-2.5">
+            <span className="flex items-center gap-2 font-medium"><Step n={1} /> Get the CSV</span>
+            <span className="text-xs text-text-muted">{lines.some((l) => l.start != null) ? "It already has the line numbers and times." : "Columns: line, start, end, original, english. Times can stay empty; you tap them in later."}</span>
+            <Button size="sm" className="mt-auto w-fit" onClick={downloadCsv}><Download className="size-3.5" /> Download CSV</Button>
+          </li>
+          <li className="flex flex-col gap-1.5 rounded-md bg-control px-3 py-2.5">
+            <span className="flex items-center gap-2 font-medium"><Step n={2} /> Type the words</span>
+            <span className="text-xs text-text-muted">Open it in Numbers, Excel or Google Sheets. Song words go in <b>original</b>, English in <b>english</b>. Leave the times alone.</span>
+          </li>
+          <li className="flex flex-col gap-1.5 rounded-md bg-control px-3 py-2.5">
+            <span className="flex items-center gap-2 font-medium"><Step n={3} /> Save and drop it</span>
+            <span className="text-xs text-text-muted">Save as CSV (in Excel pick <b>CSV UTF-8</b>), then drop it in the box above.</span>
+          </li>
+        </ol>
+      ) : null}
+
       {csvNote ? (
         <div className={cn("rounded-md px-3 py-2 text-xs", csvNote.ok ? "bg-accent-subtle text-accent-text" : "bg-danger/10 text-danger")}>
           {csvNote.text}
@@ -232,16 +257,19 @@ export function LyricsCard({ lyrics, setLyrics, now, playing, name }: { lyrics: 
           />
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="primary" disabled={!text.trim()} onClick={() => { setLyrics((x) => ({ ...x, lines: fillLines(x.lines, parseLyrics(text)) })); setEditing(false); }}>{lines.some((l) => l.start != null) ? "Fill the timed lines" : "Use these lines"}</Button>
-            {lines.length ? <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>Cancel</Button> : null}
+            <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>Cancel</Button>
           </div>
         </div>
+      ) : lines.length === 0 ? (
+        <button type="button" onClick={() => setEditing(true)} className="flex w-fit items-center gap-1.5 text-xs text-text-muted hover:text-text"><ClipboardPaste className="size-3.5" /> Or paste the words instead</button>
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-2">
             <Button size="sm" variant="primary" onClick={tap} disabled={nextUntimed < 0}><Hand className="size-3.5" /> {nextUntimed < 0 ? "All lines timed" : `Tap line ${nextUntimed + 1} (T)`}</Button>
             <Button size="sm" onClick={endHere}>End line here (E)</Button>
             <Button size="sm" variant="ghost" onClick={() => setLyrics((x) => ({ ...x, lines: x.lines.map((l) => ({ ...l, start: null, end: null })) }))}><ListRestart className="size-3.5" /> Clear times</Button>
-            <Button size="sm" variant="ghost" onClick={() => { setText(serialize(lines)); setEditing(true); }}><Pencil className="size-3.5" /> {lines.some((l) => l.top || l.bottom) ? "Edit text" : "Paste all"}</Button>
+            <Button size="sm" variant="ghost" onClick={() => { setText(serialize(lines)); setEditing(true); }}><Pencil className="size-3.5" /> {hasWords ? "Edit text" : "Paste all"}</Button>
+            {hasWords ? <Button size="sm" variant="ghost" onClick={downloadCsv}><Download className="size-3.5" /> CSV</Button> : null}
             <span className="text-xs text-text-faint">{playing ? "Tap as each line starts." : "Play the video, then tap as each line starts."}</span>
           </div>
           <ol className="flex max-h-80 flex-col divide-y divide-border overflow-y-auto rounded-md border border-border text-sm">
@@ -264,4 +292,8 @@ export function LyricsCard({ lyrics, setLyrics, now, playing, name }: { lyrics: 
       )}
     </Card>
   );
+}
+
+function Step({ n }: { n: number }) {
+  return <span className="grid size-5 shrink-0 place-items-center rounded-full bg-accent text-[11px] font-semibold text-on-accent">{n}</span>;
 }

@@ -8,7 +8,18 @@ const iso = (d: Date | null) => (d ? new Date(d).toISOString() : null);
 export async function loadStudio(): Promise<{ channels: Channel[]; videos: Video[]; jobs: Job[]; worker: { lastSeen: string | null; detail: string } | null }> {
   const [c, v, j, w] = await Promise.all([
     pool.query("select data from studio_channel order by sort, id"),
-    pool.query("select * from studio_video where status <> 'gone' order by updated_at desc"),
+    // The finished cut's web copy is matched from the clips too: the upload can arrive before the video row,
+    // and then its file_url was never filled in.
+    pool.query(
+      `select v.*, c.id as clip_id, c.pathname as clip_path, c.poster as clip_poster
+       from studio_video v
+       left join lateral (
+         select id, pathname, poster from studio_clip
+         where job_id = v.id and kind = 'video' and id not like '%/exports/%'
+         order by rendered_at desc limit 1
+       ) c on true
+       where v.status <> 'gone' order by v.updated_at desc`,
+    ),
     pool.query("select * from studio_job order by sort, updated_at"),
     pool.query("select detail, last_seen from studio_agent where id = 'mac'"),
   ]);
@@ -28,7 +39,9 @@ export async function loadStudio(): Promise<{ channels: Channel[]; videos: Video
         status: r.status,
         slot: r.slot,
         readyAt: r.ready_at,
-        fileUrl: r.file_url ?? undefined,
+        fileUrl: r.clip_path ? media(r.clip_path) : (r.file_url ?? undefined),
+        poster: r.clip_poster ? media(r.clip_poster) : undefined,
+        clipId: r.clip_id ?? undefined,
         tint: ["oklch(0.6 0.14 275)", "oklch(0.38 0.12 300)"],
       }),
     ),

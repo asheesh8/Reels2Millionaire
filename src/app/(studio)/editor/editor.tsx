@@ -9,12 +9,13 @@ import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page";
 import { Empty } from "@/components/ui/empty";
 import { Button } from "@/components/ui/button";
-import { Select } from "@/components/ui/field";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/components/ui/toast";
 import { addTrack, addYouTube, deleteTrack, getClips, getEditor, getExports, getTracks, requestExport, saveEdit, saveLyrics } from "@/lib/studio/actions";
 import { DEFAULT_MUSIC, EMPTY_LYRICS, timedLyrics, type Clip, type Export, type Lyrics, type MusicSettings, type Track } from "@/lib/studio/types";
 import { LyricOverlay, LyricsCard } from "./lyrics";
+import { parseCsv } from "./lyrics-csv";
+import { useStudio } from "@/lib/studio/store";
 import { clock, musicSpan, peaks, playMusic } from "./audio";
 import { loadYouTube } from "./yt";
 import { Input } from "@/components/ui/field";
@@ -37,9 +38,16 @@ async function fetchAll(src: string, onProgress?: (p: number) => void, signal?: 
   return new Blob(parts as BlobPart[]);
 }
 
-const isEditable = (c: Clip) => !c.id.includes("/exports/");
-const isCut = (c: Clip) => c.kind === "video" || c.id === `${c.jobId}/${c.jobId}.mp4`;
-const clipName = (c: Clip) => `${c.jobId} · ${c.kind === "video" ? "Full video" : c.label || c.id.split("/").pop()}`;
+/** Only the finished full videos (the cut the team marked FINAL), never single shots, drafts or exports. */
+const isFinished = (c: Clip) => c.kind === "video" && !c.id.includes("/exports/");
+const reelNo = (jobId: string) => Number(/(\d+)$/.exec(jobId)?.[1] ?? NaN);
+/** "lyrics-reel3-Araw-Araw.csv" or "full-video-03…" names reel 3. */
+const reelInName = (name: string) => {
+  const m = /full[-_ ]?video[-_ ]?(\d+)/i.exec(name) ?? /reel[-_ ]?(\d+)/i.exec(name);
+  return m ? Number(m[1]) : null;
+};
+const newId = () => Math.random().toString(36).slice(2, 10);
+export type CsvNote = { ok: boolean; text: string; errors: string[] };
 
 export function Editor() {
   const params = useSearchParams();
@@ -59,13 +67,20 @@ export function Editor() {
 
   React.useEffect(() => {
     Promise.all([getClips(), getTracks()])
-      .then(([c, t]) => { setClips(c.filter(isEditable)); setTracks(t); })
+      .then(([c, t]) => { setClips(c.filter(isFinished).sort((a, b) => (reelNo(a.jobId) || 999) - (reelNo(b.jobId) || 999) || a.jobId.localeCompare(b.jobId))); setTracks(t); })
       .catch(() => {})
       .finally(() => setLoaded(true));
   }, []);
 
   const wanted = params.get("clip");
-  const clip = clips.find((c) => c.id === wanted) ?? clips.find(isCut) ?? clips[0];
+  const clip = clips.find((c) => c.id === wanted) ?? clips.find((c) => c.jobId === wanted) ?? clips[0];
+  const { state: studio } = useStudio();
+  const nameOf = React.useCallback((c: Clip) => {
+    const title = studio.videos.find((v) => v.id === c.jobId)?.title;
+    const n = reelNo(c.jobId);
+    const reel = Number.isFinite(n) ? `Reel ${n}` : c.jobId;
+    return title && !/^full video \d+$/i.test(title) ? `${reel} · ${title}` : reel;
+  }, [studio.videos]);
 
   // Load the saved music settings for this video.
   React.useEffect(() => {
@@ -98,6 +113,45 @@ export function Editor() {
     const t = setInterval(() => getExports(clip.id).then(setExports).catch(() => {}), 5000);
     return () => clearInterval(t);
   }, [clip, exports]);
+
+  // ------------------------------------------------------------ lyric CSVs
+  const [csvNote, setCsvNote] = React.useState<CsvNote | null>(null);
+  /** Each CSV goes to the reel its file name points at (lyrics-reel3-… is Reel 3), otherwise to the open reel. */
+  async function importCsv(files: File[]) {
+    if (!clip) return;
+    const notes: CsvNote[] = [];
+    let jumpTo: string | null = null;
+    for (const f of files) {
+      const n = reelInName(f.name);
+      const target = (n != null ? clips.find((c) => reelNo(c.jobId) === n) : null) ?? clip;
+      const label = nameOf(target);
+      const r = parseCsv(await f.text(), newId);
+      if (!r.lines.length) {
+        notes.push({ ok: false, text: `Couldn't read ${f.name}.`, errors: r.errors.length ? r.errors : ["No rows with words or times."] });
+        continue;
+      }
+      try {
+        if (target.id === clip.id) setLyrics((x) => ({ ...x, lines: r.lines }));
+        else {
+          const { edit } = await getEditor(target.id);
+          await saveLyrics(target.id, { ...edit.lyrics, lines: r.lines });
+          if (files.length === 1) jumpTo = target.id;
+        }
+      } catch {
+        notes.push({ ok: false, text: `Couldn't save ${f.name} to ${label}. Try again.`, errors: [] });
+        continue;
+      }
+      const empty = r.lines.length - r.filled;
+      notes.push({
+        ok: !r.errors.length,
+        text: `${label}: loaded ${r.lines.length} lines from ${f.name}. ${r.filled} have words${empty ? `, ${empty} are still empty` : ""}${r.timed < r.lines.length ? `, ${r.lines.length - r.timed} need timing (tap T)` : ""}.`,
+        errors: r.errors.map((e) => `${f.name}: ${e}`),
+      });
+    }
+    setCsvNote({ ok: notes.every((x) => x.ok), text: notes.map((x) => x.text).join(" "), errors: notes.flatMap((x) => x.errors) });
+    if (jumpTo) router.replace(`/editor?clip=${encodeURIComponent(jumpTo)}`);
+  }
+  const isCsv = (f: File) => /\.(csv|tsv|txt)$/i.test(f.name) || f.type === "text/csv";
 
   // ------------------------------------------------------------ uploads
   const [uploading, setUploading] = React.useState<{ name: string; pct: number } | null>(null);
@@ -137,7 +191,7 @@ export function Editor() {
     setUploading(null);
   }
 
-  // Drop songs anywhere on the page.
+  // Drop songs or lyric CSVs anywhere on the page.
   React.useEffect(() => {
     const over = (e: DragEvent) => {
       if (!e.dataTransfer?.types.includes("Files")) return;
@@ -149,7 +203,11 @@ export function Editor() {
       if (!e.dataTransfer?.files.length) return;
       e.preventDefault();
       setDragging(false);
-      void addFiles(e.dataTransfer.files);
+      const all = Array.from(e.dataTransfer.files);
+      const csvs = all.filter(isCsv);
+      const songs = all.filter((f) => !isCsv(f));
+      if (csvs.length) void importCsv(csvs);
+      if (songs.length) void addFiles(songs);
     };
     window.addEventListener("dragover", over);
     window.addEventListener("dragleave", leave);
@@ -162,33 +220,48 @@ export function Editor() {
   if (loaded && clips.length === 0) {
     return (
       <>
-        <PageHeader title="Editor" description="Put a song under a video, line up the hook, and export." />
-        <Card><Empty icon={Music} title="No videos to edit yet" body="Once the team renders a cut, it shows up here and on the Clips page." /></Card>
+        <PageHeader title="Editor" description="Put a song and lyrics on a finished video, then export." />
+        <Card><Empty icon={Music} title="No finished videos yet" body="When the team marks a video as final, it shows up here. Single shots stay on the Clips page." /></Card>
       </>
     );
   }
 
   return (
     <>
-      <PageHeader
-        title="Editor"
-        description="Drop in a song, slide it to line up the hook, set the volume and fades, then export."
-        actions={clips.length ? (
-          <Select value={clip?.id ?? ""} onChange={(e) => router.replace(`/editor?clip=${encodeURIComponent(e.target.value)}`)} className="w-full max-w-72" aria-label="Video">
-            {clips.map((c) => <option key={c.id} value={c.id}>{clipName(c)}</option>)}
-          </Select>
-        ) : null}
-      />
+      <PageHeader title="Editor" description="Pick a finished video. Add a song, line up the hook, add lyrics, then export." />
+      {clips.length ? (
+        <div className="-mx-1 mb-4 flex gap-2 overflow-x-auto px-1 pb-1" role="tablist" aria-label="Finished videos">
+          {clips.map((c) => {
+            const on = c.id === clip?.id;
+            return (
+              <button key={c.id} type="button" role="tab" aria-selected={on} onClick={() => router.replace(`/editor?clip=${encodeURIComponent(c.id)}`)}
+                className={cn("flex w-28 shrink-0 flex-col gap-1.5 rounded-lg p-1.5 text-left transition-colors", on ? "bg-accent-subtle ring-1 ring-accent" : "hover:bg-surface-hover")}>
+                <div className="aspect-[9/16] w-full overflow-hidden rounded-md bg-black/80">
+                  {c.poster ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={c.poster} alt="" loading="lazy" className="size-full object-cover" />
+                  ) : <div className="grid size-full place-items-center text-white/50"><Play className="size-4" /></div>}
+                </div>
+                <span className={cn("line-clamp-2 text-xs leading-snug", on ? "font-medium text-text" : "text-text-muted")}>{nameOf(c)}</span>
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
       {dragging ? (
         <div className="pointer-events-none fixed inset-0 z-50 grid place-items-center bg-accent/15 backdrop-blur-sm">
-          <div className="rounded-xl border-2 border-dashed border-accent bg-surface px-8 py-6 text-center"><Music className="mx-auto mb-2 size-6 text-accent" />Drop songs to add them</div>
+          <div className="rounded-xl border-2 border-dashed border-accent bg-surface px-8 py-6 text-center text-sm">
+            <Upload className="mx-auto mb-2 size-6 text-accent" />
+            <div className="font-medium">Drop to add</div>
+            <div className="mt-1 text-text-muted">Lyric CSVs go to their reel. MP3s go to your music.</div>
+          </div>
         </div>
       ) : null}
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="flex min-w-0 flex-col gap-4">
           {clip ? <Stage key={clip.id} clip={clip} track={track} s={s} setS={setS} lyrics={lyrics} onTime={onTime} onPlayChange={setPlaying} /> : <Card className="h-64 animate-pulse" />}
-          {clip && ready ? <LyricsCard key={clip.id} lyrics={lyrics} setLyrics={setLyrics} now={now} playing={playing} name={clip.jobId} /> : null}
+          {clip && ready ? <LyricsCard key={clip.id} lyrics={lyrics} setLyrics={setLyrics} now={now} playing={playing} name={clip.jobId} reel={nameOf(clip)} note={csvNote} onCsv={(f) => void importCsv(f)} /> : null}
           {clip ? (
             <ExportCard clip={clip} track={track} exports={exports} onQueued={setExports} timedLyrics={timedLyrics(lyrics.lines).filter((l) => l.top || l.bottom).length} />
           ) : null}
